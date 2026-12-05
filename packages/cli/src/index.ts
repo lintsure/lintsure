@@ -10,6 +10,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { AGENTS, CONNECT_NOTE, MANUAL, callingAgent, detected, status, pick, plan, setup, undo } from "./agents.js";
 import { parseActivity, toOtlp } from "./otel.js";
+import { sendRun } from "./send.js";
 import { ALL_FRAMEWORKS, BASELINE_FILE, DISCLAIMER, RULES_VERSION, classify, isHygiene, isNonShipping, isOpen, nextSteps, readConfig, scan, toAssessmentHtml, toBaseline, toMarkdown, toSarif, type FrameworkId } from "@lintsure/core";
 
 import { choose, chooseMany } from "./menu.js";
@@ -194,7 +195,11 @@ scan options:
   --sarif             Also write lintsure.sarif (for GitHub code scanning and editors)
   --report            Also write lintsure-assessment.html, a multi-page report
                       to review, print or save as PDF
-  --project <name>    Project name on the assessment cover (default: folder name)
+  --send              Send this run's summary to your Lintsure workspace, so it shows on the
+                      dashboard. Needs LINTSURE_API_KEY. Sends rule ids, file paths, lines,
+                      severity and counts, never code
+  --project <name>    Project name on the assessment cover and in the workspace
+                      (default: folder name)
   --fail-on <status>  Exit 1 if any open finding is "gap" or "partial" (for CI). Held-back
                       medium-confidence findings count only with --all
   --observe           With --fail-on: say when the run would have failed, and pass anyway.
@@ -215,10 +220,11 @@ Accept a finding after review by adding it to .lintsure/accepted.yaml, with the
 fingerprint from lintsure-report.json, your reason, your name and the date.
 
 ${DISCLAIMER}
-Lintsure never sends your code anywhere. Only "lintsure deps --yes" uses the network.`;
+Lintsure never sends your code anywhere. Only "lintsure deps --yes" and "scan --send"
+(a summary with no code, to your own workspace) use the network.`;
 
 const VALUE_FLAGS = ["--framework", "--fail-on", "--project", "--diff"];
-const BOOL_FLAGS = ["--json", "--sarif", "--report", "--new-only", "--github", "--save-record", "--all", "--pick", "--staged", "--observe"];
+const BOOL_FLAGS = ["--json", "--sarif", "--report", "--send", "--new-only", "--github", "--save-record", "--all", "--pick", "--staged", "--observe"];
 
 /** Changed line numbers per file from `git diff -U0` output. Pure. */
 export function parseDiff(text: string): Record<string, number[]> {
@@ -714,6 +720,7 @@ async function main(argv: string[]): Promise<number> {
     console.log(`Record saved to .lintsure/records/${report.record.id}.json (no code inside).`);
   }
   if (rest.includes("--report")) await writeFile("lintsure-assessment.html", toAssessmentHtml(report, { project: flag("--project") ?? basename(path), date }));
+  if (rest.includes("--send")) { const sent = await sendRun(report, path, flag("--project")); (sent.ok ? console.log : console.error)(sent.say); }
 
   const open = report.findings.filter(isOpen);
   const n = (s: string) => open.filter((f) => f.status === s).length;

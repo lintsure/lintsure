@@ -285,5 +285,16 @@ const plain = start({ FORCE_COLOR: "1", NO_COLOR: "1" });
 assert.ok(!plain.includes("on track and in context") && plain.includes("Give your agent skills      lintsure skills"), "the start screen has no tagline and offers the skills");
 assert.ok(plain.includes("█") && !plain.includes("\x1b["), "NO_COLOR keeps the Prism and drops the colour");
 assert.equal(plain.split("\n").slice(1, 16).filter((l) => /[█▀▄]/.test(l)).length, 12, "the Prism has four bands of three lines");
+// scan --send: without LINTSURE_API_KEY nothing is sent and it says so; the payload carries no code.
+{
+  const env = { ...process.env }; delete env.LINTSURE_API_KEY;
+  const r = spawnSync(process.execPath, [CLI, "scan", fileURLToPath(new URL("../fixtures/sample-app", import.meta.url)), "--send"], { encoding: "utf8", env, cwd: T });
+  assert.match(r.stderr + r.stdout, /--send needs LINTSURE_API_KEY.*Nothing was sent/);
+  const { runPayload } = await import(new URL("../packages/cli/dist/src/send.js", import.meta.url));
+  const { scan, ALL_FRAMEWORKS } = await import(new URL("../packages/core/dist/src/index.js", import.meta.url));
+  const p = runPayload(await scan(fileURLToPath(new URL("../fixtures/sample-app", import.meta.url)), ALL_FRAMEWORKS, {}), { project: "sample-app", source: "ci" });
+  assert.ok(p.findings.length > 0 && p.checks.length > 0, "the payload lists findings and the checks that ran");
+  for (const f of p.findings) assert.deepEqual(Object.keys(f).filter((k) => !["ruleId", "title", "severity", "status", "file", "line", "fix", "why", "controls"].includes(k)), [], "only metadata, never code, in a sent finding");
+}
 rmSync(T, { recursive: true, force: true });
 console.log("CLI setup/status smoke test passed");

@@ -2,6 +2,15 @@
 
 All notable changes to Lintsure. Also on the website: [lintsure.com/changelog](https://lintsure.com/changelog).
 
+## Unreleased
+
+### New
+- **`lintsure scan --send` puts a scan on your Lintsure dashboard.** With `LINTSURE_API_KEY` set, it sends the run's summary to your workspace: rule ids, titles, file paths and lines, severity, the fix text and counts. Never code. In CI (`CI` or `GITHUB_ACTIONS` set) the run shows as a CI scan, with the commit and branch. Without `--send` nothing leaves your machine, the same as before. A scan-only key from Settings is enough.
+- If the key is missing or wrong, or lintsure.com can't be reached, the scan still finishes and says what happened.
+
+### In the plugin (0.3.8)
+- **Messages from your team reach the agent.** People in your Lintsure workspace can write to an agent from the dashboard chat. With an API key set, the agent gets them at the start of a session and with your next prompt, and replies with `lintsure_send_message`.
+
 ## 0.3.17 · 2026-11-26 · Approval policies, review rules and the files that set the rules
 
 ### New
