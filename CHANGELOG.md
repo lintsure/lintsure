@@ -2,7 +2,7 @@
 
 All notable changes to Lintsure. Also on the website: [lintsure.com/changelog](https://lintsure.com/changelog).
 
-## Unreleased
+## 0.3.18 · 2026-12-05 · Scans from the CLI and CI on your dashboard
 
 ### New
 - **`lintsure scan --send` puts a scan on your Lintsure dashboard.** With `LINTSURE_API_KEY` set, it sends the run's summary to your workspace: rule ids, titles, file paths and lines, severity, the fix text and counts. Never code. In CI (`CI` or `GITHUB_ACTIONS` set) the run shows as a CI scan, with the commit and branch. Without `--send` nothing leaves your machine, the same as before. A scan-only key from Settings is enough.
