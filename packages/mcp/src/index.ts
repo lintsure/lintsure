@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Lintsure MCP server over stdio. Works with any MCP client (Claude Code, Cursor, Codex, Devin Desktop).
+// Lintsure MCP server over stdio. Works with any MCP client (Claude Code, Grok Build, Codex, Devin Desktop).
 // Read-only: it never writes files. The Fixer's suggestions come back as text for your agent to apply.
 // Every response carries the disclaimer, and the server tells the calling agent how to talk about results.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";

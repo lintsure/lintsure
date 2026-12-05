@@ -159,7 +159,7 @@ lintsure setup [path]    Add the Lintsure MCP server to this project's agent con
                          (with no path it asks: --everywhere for every project on this
                          machine, --here for this folder;
                          shows the change; --yes writes it; --undo takes it out;
-                         --agents claude,cursor,vscode,gemini,codex;
+                         --agents claude,grok,vscode,gemini,codex;
                          --manual for an agent set up in its own settings)
 lintsure skills [path]   Add Lintsure's skills to this project: short instruction files that
                          tell your agent when to check code and how to handle findings
@@ -178,8 +178,8 @@ lintsure hook [path]     Check the lines you commit: adds a git pre-commit hook 
                          lintsure scan --staged --fail-on gap (shows it first; --yes writes it;
                          --undo removes it; an existing hook of your own is left alone)
 lintsure plugin [path]   Install the guards that run while your agent works: the full plugin
-                         for Claude Code, and hooks files for Cursor, Codex and Gemini CLI
-                         (shows the plan first; --agents claude,cursor,codex,gemini;
+                         for Claude Code and Grok Build, and hooks files for Codex and Gemini CLI
+                         (shows the plan first; --agents claude,grok,codex,gemini;
                          --yes installs; --undo takes them out)
 lintsure status [path]   Check that this project is ready: Node, config, rules, agents
 lintsure export --otlp-json [path]  Write .lintsure/activity.jsonl as an OpenTelemetry
@@ -474,7 +474,7 @@ async function main(argv: string[]): Promise<number> {
     showFolder("Project", root);
     if (picking) {
       step("Which agents should get the guards?");
-      const picked = await chooseMany(GUARD_AGENTS.map((a) => `${a.name.padEnd(14)}${a.file ? `guards through ${a.file}` : "the full plugin, through Claude Code's own installer"}${used.includes(a) ? "   used in this project" : ""}`), (n) => (n ? `Install for the ${n} selected` : "Install (none selected yet)"), "    Up and Down to move, Enter to select or de-select, a for all, q to quit", !process.env.NO_COLOR && process.env.TERM !== "dumb");
+      const picked = await chooseMany(GUARD_AGENTS.map((a) => `${a.name.padEnd(14)}${a.manual ? "the Claude Code plugin, which it loads itself" : a.file ? `guards through ${a.file}` : "the full plugin, through Claude Code's own installer"}${used.includes(a) ? "   used in this project" : ""}`), (n) => (n ? `Install for the ${n} selected` : "Install (none selected yet)"), "    Up and Down to move, Enter to select or de-select, a for all, q to quit", !process.env.NO_COLOR && process.env.TERM !== "dumb");
       if (!picked?.length) { console.log("Nothing installed. Come back any time: lintsure plugin"); return 0; }
       agents = picked.map((n) => GUARD_AGENTS[n]);
     }
@@ -484,14 +484,14 @@ async function main(argv: string[]): Promise<number> {
     // Before the download there is nothing to read the hooks from, so the preview names the files and the source.
     const fetched = existsSync(join(dir, "hooks"));
     if (!apply) {
-      const lines = fetched ? (await planGuards(root, agents, dir)).map((s) => `${s.agent.name}: ${s.note}`) : agents.map((a) => `${a.name}: ${a.file ? `write the guards' hooks to ${a.file}` : "claude plugin marketplace add lintsure/plugin, then claude plugin install lintsure@lintsure"}`);
+      const lines = fetched ? (await planGuards(root, agents, dir)).map((s) => `${s.agent.name}: ${s.note}`) : agents.map((a) => `${a.name}: ${a.manual ? a.manual : a.file ? `write the guards' hooks to ${a.file}` : "claude plugin marketplace add lintsure/plugin, then claude plugin install lintsure@lintsure"}`);
       step(`Would install the guards for ${agents.length} agent${agents.length === 1 ? "" : "s"}`, [...lines, ...(needsFiles && !fetched ? [tint("2", `Downloads the plugin ${PLUGIN_TAG} from github.com/lintsure/plugin into your home folder first.`)] : [])]);
       console.log(`Nothing installed yet. To apply, run: lintsure plugin${names ? ` --agents ${names.join(",")}` : ""} --yes`);
       return 0;
     }
     const said = await installGuards(root, await planGuards(root, agents, dir));
     step(tint("32", "Done!"), said.flatMap((s) => s.split("\n")));
-    console.log("The guards for Cursor, Codex and Gemini CLI are new: tell us if one misbehaves. Take them out with: lintsure plugin --undo");
+    console.log("The guards for Grok Build, Codex and Gemini CLI are new: tell us if one misbehaves. Take them out with: lintsure plugin --undo");
     return 0;
   }
   if (cmd === "skills") {
@@ -510,7 +510,7 @@ async function main(argv: string[]): Promise<number> {
     console.log("");
     step(tint(BADGE, " Lintsure skills "), ["A skill is a short instruction file. It tells your coding agent when to use Lintsure and what", "to do with what it finds. Connecting gives the agent the tools; skills give it the habit."]);
     showFolder("Project", root);
-    step("Where they go", folders.map((f) => `${tint(BLUE, f)}  ${tint("2", f.startsWith(".agents") ? "read by Codex, Cursor, Gemini CLI and many others" : "read by Claude Code")}`));
+    step("Where they go", folders.map((f) => `${tint(BLUE, f)}  ${tint("2", f.startsWith(".agents") ? "read by Codex, Grok Build, Gemini CLI and many others" : "read by Claude Code")}`));
     if (picking) {
       step(`Found ${all.length} skills. Which do you want?`);
       const width = Math.max(...all.map((s) => s.name.length)) + 2;
@@ -550,7 +550,8 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     }
     if (everywhere) {
-      // The user's own agent settings, in their home folder. Cursor, Gemini CLI and Codex keep them at the same path as in a project.
+      // The user's own agent settings, in their home folder. Gemini CLI and Codex keep them at the same path as in a project;
+      // Grok Build reads Claude Code's own settings.
       const home = homedir(), i = raw.indexOf("--agents"), apply = raw.includes("--yes"), undoIt = raw.includes("--undo");
       const picked = i >= 0 ? await pick(home, raw[i + 1]?.split(",").map((s) => s.trim())) : AGENTS.filter((a) => existsSync(join(home, a.marker)));
       if (typeof picked === "string") { console.error(picked); return 2; }
@@ -559,12 +560,13 @@ async function main(argv: string[]): Promise<number> {
       const add = ["mcp", "add", "--scope", "user", "lintsure", "--", "npx", "-y", `@lintsure/mcp@${RULES_VERSION}`];
       for (const a of picked) {
         if (a.id === "vscode") console.log(`- ${a.name}: its own settings are set from inside VS Code. Run "MCP: Open User Configuration" there and add the entry shown by: lintsure setup --manual`);
+        if (a.id === "grok") console.log(`- ${a.name}: it reads Claude Code's settings, so connecting Claude Code for every project covers it. Without Claude Code, add the server in Grok Build under /mcps (values: lintsure setup --manual)`);
         if (a.id !== "claude") continue;
         if (!apply && !undoIt) { console.log(`- ${a.name}: claude ${add.join(" ")}`); continue; }
         try { claudeCli(undoIt ? ["mcp", "remove", "--scope", "user", "lintsure"] : add); console.log(`- ${a.name}: ${undoIt ? "removed" : "connected"} for every project`); }
         catch { console.log(`- ${a.name}: the claude command didn't do it. Run it yourself:\n    claude ${(undoIt ? ["mcp", "remove", "--scope", "user", "lintsure"] : add).join(" ")}`); }
       }
-      const files = picked.filter((a) => ["cursor", "gemini", "codex"].includes(a.id));
+      const files = picked.filter((a) => ["gemini", "codex"].includes(a.id));
       if (undoIt) return undo(home, files);
       if (files.length) return setup(home, files, apply, " --everywhere");
       if (!apply) console.log("\nNothing written yet. To apply, run: lintsure setup --everywhere --yes");

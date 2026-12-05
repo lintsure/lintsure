@@ -2,7 +2,7 @@
   "name": "@lintsure/mcp",
   "version": "0.3.18",
   "mcpName": "io.github.lintsure/lintsure",
-  "description": "Lintsure MCP server: lets Claude Code, Cursor, Codex and other agents check their own code before they say they are done. Runs locally. Not an audit or legal advice.",
+  "description": "Lintsure MCP server: lets Claude Code, Grok Build, Codex and other agents check their own code before they say they are done. Runs locally. Not an audit or legal advice.",
   "license": "Apache-2.0",
   "type": "module",
   "bin": {
@@ -40,7 +40,7 @@
     "model-context-protocol",
     "ai-agents",
     "claude-code",
-    "cursor",
+    "grok-build",
     "codex",
     "guardrails",
     "security",

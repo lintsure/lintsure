@@ -6,8 +6,8 @@
 //   node rules.mjs try '<json>'       Dry run one rule on the repo before writing it: what it matches today.
 //                                      Either command also takes @file.json, safer for patterns with backslashes.
 //   node rules.mjs list               Show the rules the file holds now, in plain words.
-//   node rules.mjs sync [targets]     Write the rules into other agents' instruction files (agents, cursor, copilot,
-//                                      claude; comma separated). Default: AGENTS.md and Cursor, plus the others if present.
+//   node rules.mjs sync [targets]     Write the rules into other agents' instruction files (agents, grok, copilot,
+//                                      claude; comma separated). Default: AGENTS.md and Grok Build, plus the others if present.
 //   node rules.mjs unsync             Take Lintsure's block out of those files again.
 // Suggestions are guesses from files that exist, never claims about what the code does. The user decides.
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, statSync } from "node:fs";

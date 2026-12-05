@@ -2,7 +2,8 @@
 // (Drift, Danger, Loop and Threat Guard, and one check at the end of a task), which a skill can't do: a skill is only
 // read when the agent decides to read it.
 //   Claude Code: its own plugin system does the install, through the `claude` command.
-//   Cursor, Codex, Gemini CLI: the plugin is fetched once into the user's home folder and a hooks file is written into
+//   Grok Build: it loads the Claude Code plugin itself, so this only says how to add it there.
+//   Codex, Gemini CLI: the plugin is fetched once into the user's home folder and a hooks file is written into
 //   the project that points at it. An existing hooks file of the user's own is never changed.
 // Getting the plugin is a download from GitHub, so nothing happens until the user has seen the plan and agreed.
 import { execFileSync } from "node:child_process";
@@ -16,10 +17,10 @@ import { writeJson } from "./agents.js";
 export const PLUGIN_TAG = "v0.3.7";
 const REPO = "https://github.com/lintsure/plugin.git";
 
-export interface GuardAgent { id: string; name: string; marker: string; file?: string; from?: string }
+export interface GuardAgent { id: string; name: string; marker: string; file?: string; from?: string; manual?: string }
 export const GUARD_AGENTS: GuardAgent[] = [
   { id: "claude", name: "Claude Code", marker: ".claude" },
-  { id: "cursor", name: "Cursor", marker: ".cursor", file: ".cursor/hooks.json", from: "cursor/hooks.json" },
+  { id: "grok", name: "Grok Build", marker: ".grok", manual: "Grok Build runs the Claude Code plugin as it is. If it is installed for Claude Code, Grok Build already has the guards; if not, open /marketplace in Grok Build, add lintsure/plugin and install Lintsure" },
   { id: "codex", name: "Codex", marker: ".codex", file: ".codex/hooks.json", from: "codex/hooks.json" },
   { id: "gemini", name: "Gemini CLI", marker: ".gemini", file: ".gemini/settings.json", from: "gemini/hooks.json" },
 ];
@@ -42,7 +43,7 @@ export function pluginHome(fetchIt: boolean): string {
 export function hooksFor(template: unknown, dir: string): unknown {
   const at = dir.replace(/\\/g, "/");
   const fix = (v: unknown): unknown => typeof v === "string"
-    ? v.replace(/\$\{(CLAUDE_PLUGIN_ROOT|CURSOR_PLUGIN_ROOT|extensionPath)\}/g, at).replace(/^node hooks\//, `node "${at}/hooks/`).replace(/^(node "[^"]*\/hooks\/[\w.-]+)( |$)/, (m, a: string, b: string) => (a.endsWith('"') ? m : `${a}"${b}`))
+    ? v.replace(/\$\{(CLAUDE_PLUGIN_ROOT|extensionPath)\}/g, at).replace(/^node hooks\//, `node "${at}/hooks/`).replace(/^(node "[^"]*\/hooks\/[\w.-]+)( |$)/, (m, a: string, b: string) => (a.endsWith('"') ? m : `${a}"${b}`))
     : Array.isArray(v) ? v.map(fix) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fix(x)])) : v;
   return fix(template);
 }
@@ -52,6 +53,7 @@ export interface GuardStep { agent: GuardAgent; does: "claude" | "create" | "mer
 export async function planGuards(root: string, agents: GuardAgent[], dir: string): Promise<GuardStep[]> {
   const steps: GuardStep[] = [];
   for (const a of agents) {
+    if (a.manual) { steps.push({ agent: a, does: "skip", note: a.manual }); continue; }
     if (!a.file) { steps.push({ agent: a, does: "claude", note: "claude plugin marketplace add lintsure/plugin, then claude plugin install lintsure@lintsure" }); continue; }
     const path = join(root, a.file);
     let ours: { hooks?: unknown };
@@ -97,6 +99,7 @@ export async function removeGuards(root: string, agents: GuardAgent[]): Promise<
   let wrote: { file: string; how: "create" | "merge" }[] = [];
   try { wrote = JSON.parse(await readFile(join(root, RECORD), "utf8")).wrote ?? []; } catch { /* nothing recorded */ }
   for (const a of agents) {
+    if (a.manual) { said.push(`${a.name}: remove it from /plugins in Grok Build (or uninstall it from Claude Code)`); continue; }
     if (!a.file) {
       try { claudeCli(["plugin", "uninstall", "lintsure@lintsure"]); said.push(`${a.name}: plugin removed.`); }
       catch { said.push(`${a.name}: remove it inside Claude Code with /plugin uninstall lintsure@lintsure`); }

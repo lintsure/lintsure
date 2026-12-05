@@ -1,7 +1,7 @@
 {
   "name": "lintsure",
   "version": "0.3.18",
-  "description": "Keep your AI coding agents on track: checks the code Claude Code, Cursor and Codex write for secrets, open databases and unsafe patterns, mapped to OWASP, GDPR and the EU AI Act. Runs locally. Not an audit or legal advice.",
+  "description": "Keep your AI coding agents on track: checks the code Claude Code, Grok Build and Codex write for secrets, open databases and unsafe patterns, mapped to OWASP, GDPR and the EU AI Act. Runs locally. Not an audit or legal advice.",
   "license": "Apache-2.0",
   "type": "module",
   "bin": {
@@ -35,7 +35,7 @@
   "keywords": [
     "ai-agents",
     "claude-code",
-    "cursor",
+    "grok-build",
     "codex",
     "coding-agent",
     "guardrails",

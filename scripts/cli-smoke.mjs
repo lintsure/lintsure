@@ -8,35 +8,36 @@ import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 const CLI = fileURLToPath(new URL("../packages/cli/dist/src/index.js", import.meta.url));
 // The agent running these tests must not change what setup picks.
-for (const k of Object.keys(process.env)) if (/^(CLAUDECODE$|GEMINI_CLI$|CURSOR_|CODEX_)/.test(k)) delete process.env[k];
+for (const k of Object.keys(process.env)) if (/^(CLAUDECODE$|GEMINI_CLI$|GROK_|CODEX_)/.test(k)) delete process.env[k];
 const run = (...a) => execFileSync(process.execPath, [CLI, ...a], { encoding: "utf8" });
 const T = mkdtempSync(join(tmpdir(), "ls-setup-"));
-mkdirSync(join(T, ".cursor")); writeFileSync(join(T, ".cursor/mcp.json"), JSON.stringify({ mcpServers: { other: { command: "x" } } }));
+mkdirSync(join(T, ".gemini")); writeFileSync(join(T, ".gemini/settings.json"), JSON.stringify({ mcpServers: { other: { command: "x" } } }));
 mkdirSync(join(T, ".vscode")); writeFileSync(join(T, ".vscode/mcp.json"), "// comment\n{}");
 run("setup", T);
-assert.equal(JSON.parse(readFileSync(join(T, ".cursor/mcp.json"), "utf8")).mcpServers.lintsure, undefined, "preview must not write");
+assert.equal(JSON.parse(readFileSync(join(T, ".gemini/settings.json"), "utf8")).mcpServers.lintsure, undefined, "preview must not write");
 const out = run("setup", T, "--yes");
 assert.match(out, /isn't plain JSON/);
-const cur = JSON.parse(readFileSync(join(T, ".cursor/mcp.json"), "utf8")).mcpServers;
+const cur = JSON.parse(readFileSync(join(T, ".gemini/settings.json"), "utf8")).mcpServers;
 assert.ok(cur.other && cur.lintsure.args.join(" ").match(/@lintsure\/mcp@\d+\.\d+\.\d+$/));
-assert.ok(existsSync(join(T, ".cursor/mcp.json.lintsure-backup")));
+assert.ok(existsSync(join(T, ".gemini/settings.json.lintsure-backup")));
 assert.equal(readFileSync(join(T, ".vscode/mcp.json"), "utf8"), "// comment\n{}");
-assert.match(run("setup", T, "--yes"), /Cursor: already set up/);
+assert.match(run("setup", T, "--yes"), /Gemini CLI: already set up/);
 const doc = run("status", T);
-assert.match(doc, /ok +Cursor: Lintsure MCP server/);
+assert.match(doc, /ok +Gemini CLI: Lintsure MCP server/);
 assert.match(doc, /ok +MCP server \d+\.\d+\.\d+ answers: \d+ tools, test call ok/);
 assert.throws(() => run("setup", T, "--agents", "nope"));
 // A second --yes run must not overwrite the first backup (it holds the user's original).
-writeFileSync(join(T, ".cursor/mcp.json.lintsure-backup"), "ORIGINAL");
+writeFileSync(join(T, ".gemini/settings.json.lintsure-backup"), "ORIGINAL");
 run("setup", T, "--yes");
-assert.equal(readFileSync(join(T, ".cursor/mcp.json.lintsure-backup"), "utf8"), "ORIGINAL");
+assert.equal(readFileSync(join(T, ".gemini/settings.json.lintsure-backup"), "utf8"), "ORIGINAL");
 // --undo takes only Lintsure's entry out; other servers stay; a file Lintsure created alone is removed.
-mkdirSync(join(T, ".gemini")); run("setup", T, "--agents", "gemini", "--yes");
-assert.ok(existsSync(join(T, ".gemini/settings.json")));
+// Grok Build shares Claude Code's .mcp.json, so naming both writes that file once.
+run("setup", T, "--agents", "claude,grok", "--yes");
+assert.ok(existsSync(join(T, ".mcp.json")));
 run("setup", T, "--undo");
-const after = JSON.parse(readFileSync(join(T, ".cursor/mcp.json"), "utf8")).mcpServers;
+const after = JSON.parse(readFileSync(join(T, ".gemini/settings.json"), "utf8")).mcpServers;
 assert.ok(after.other && !after.lintsure);
-assert.ok(!existsSync(join(T, ".gemini/settings.json")));
+assert.ok(!existsSync(join(T, ".mcp.json")));
 // export --otlp-json: activity log -> OpenTelemetry file, run inside the project folder; bad lines skipped.
 mkdirSync(join(T, ".lintsure"), { recursive: true });
 writeFileSync(join(T, ".lintsure/activity.jsonl"), [JSON.stringify({ at: "2026-11-18T09:00:00.000Z", type: "catch", kind: "made_up", file: "src/a.ts", line: 3, outcome: "caught", session: "s1" }), "not json", ""].join("\n"));
@@ -115,9 +116,9 @@ assert.ok(!readFileSync(cfg, "utf8").includes("lintsure") && readFileSync(cfg, "
 assert.match(run("setup", cx, "--manual"), /name +lintsure\n +command +npx\n +args +-y @lintsure\/mcp@/);
 rmSync(cx, { recursive: true, force: true });
 // With no agent folder and none named, setup says it is for Claude Code and how to pick another; a named agent is not told about Claude's plugin.
-assert.match(run("setup", fresh), /^No agent folder in this project, so this is for Claude Code\. For another one: lintsure setup --agents cursor \| vscode \| gemini \| codex\nFor an agent set up in its own settings/);
-const cursorOnly = run("setup", fresh, "--agents", "cursor", "--yes");
-assert.ok(cursorOnly.includes("Then ask the agent") && !cursorOnly.includes("claude-plugin") && !cursorOnly.includes("No agent folder"));
+assert.match(run("setup", fresh), /^No agent folder in this project, so this is for Claude Code\. For another one: lintsure setup --agents grok \| vscode \| gemini \| codex\nFor an agent set up in its own settings/);
+const geminiOnly = run("setup", fresh, "--agents", "gemini", "--yes");
+assert.ok(geminiOnly.includes("Then ask the agent") && !geminiOnly.includes("claude-plugin") && !geminiOnly.includes("No agent folder"));
 assert.ok(run("setup", fresh, "--agents", "claude", "--yes").includes("lintsure plugin"));
 run("setup", fresh, "--yes");
 assert.match(run("setup", fresh, "--yes"), /already set up\n\nNothing to write\. Check the connection with: lintsure status/);
@@ -219,24 +220,21 @@ rmSync(st, { recursive: true, force: true });
 {
   const src = join(T, "plugin-src"), proj = join(T, "plugin-proj");
   const plug = (...a) => spawnSync(process.execPath, [CLI, "plugin", proj, ...a], { encoding: "utf8", env: { ...process.env, LINTSURE_PLUGIN_SRC: src, NO_COLOR: "1" } });
-  for (const d of ["hooks", "cursor", "codex", "gemini"]) mkdirSync(join(src, d), { recursive: true });
-  writeFileSync(join(src, "cursor/hooks.json"), JSON.stringify({ version: 1, hooks: { sessionStart: [{ command: "node hooks/cursor.mjs remember" }], stop: [{ command: 'node "${CURSOR_PLUGIN_ROOT}/hooks/cursor.mjs" end' }] } }));
+  for (const d of ["hooks", "codex", "gemini"]) mkdirSync(join(src, d), { recursive: true });
   writeFileSync(join(src, "codex/hooks.json"), JSON.stringify({ hooks: { Stop: [{ command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/agents.mjs" codex end' }] } }));
   writeFileSync(join(src, "gemini/hooks.json"), JSON.stringify({ hooks: { SessionEnd: [{ command: 'node "${extensionPath}/hooks/agents.mjs" gemini end' }] } }));
   mkdirSync(join(proj, ".gemini"), { recursive: true }); mkdirSync(join(proj, ".codex"));
   writeFileSync(join(proj, ".gemini/settings.json"), '{"theme":"dark"}');
   writeFileSync(join(proj, ".codex/hooks.json"), '{"hooks":{"Stop":[]}}');
-  const all = ["--agents", "cursor,codex,gemini"], at = src.replace(/\\/g, "/");
-  assert.ok(plug(...all).stdout.includes("Nothing installed yet") && !existsSync(join(proj, ".cursor")), "the plan is shown first");
-  assert.ok(plug(...all, "--yes").stdout.includes("Cursor: created .cursor/hooks.json"));
-  const cur = JSON.parse(readFileSync(join(proj, ".cursor/hooks.json"), "utf8")).hooks;
-  assert.deepEqual([cur.sessionStart[0].command, cur.stop[0].command], [`node "${at}/hooks/cursor.mjs" remember`, `node "${at}/hooks/cursor.mjs" end`], "every command points at the plugin on this machine");
+  const all = ["--agents", "grok,codex,gemini"], at = src.replace(/\\/g, "/");
+  assert.ok(plug(...all).stdout.includes("Nothing installed yet") && !JSON.parse(readFileSync(join(proj, ".gemini/settings.json"), "utf8")).hooks, "the plan is shown first");
+  assert.ok(plug(...all, "--yes").stdout.includes("Grok Build: Grok Build runs the Claude Code plugin as it is") && !existsSync(join(proj, ".grok")), "Grok Build gets the way to add the plugin, and no file");
   const gem = JSON.parse(readFileSync(join(proj, ".gemini/settings.json"), "utf8"));
   assert.ok(gem.theme === "dark" && gem.hooks.SessionEnd[0].command.includes(at), "the user's own settings are kept");
   assert.equal(readFileSync(join(proj, ".codex/hooks.json"), "utf8"), '{"hooks":{"Stop":[]}}', "someone's own hooks are never changed");
-  assert.ok(plug(...all, "--yes").stdout.includes("Cursor: already installed"));
+  assert.ok(plug(...all, "--yes").stdout.includes("Gemini CLI: already installed"));
   plug("--undo");
-  assert.ok(!existsSync(join(proj, ".cursor/hooks.json")) && !("hooks" in JSON.parse(readFileSync(join(proj, ".gemini/settings.json"), "utf8"))) && !existsSync(join(proj, ".lintsure/guards.json")), "--undo takes out exactly what was written");
+  assert.ok(!("hooks" in JSON.parse(readFileSync(join(proj, ".gemini/settings.json"), "utf8"))) && !existsSync(join(proj, ".lintsure/guards.json")), "--undo takes out exactly what was written");
   assert.equal(plug("--agents", "nope").status, 2);
 }
 // Run from a folder that isn't a project, with no folder named: skills and plugin stop and say where to go, and
@@ -258,13 +256,13 @@ rmSync(st, { recursive: true, force: true });
   assert.ok(at(join(empty, "proj"), "setup", "--here").stdout.includes("Nothing written yet. To apply, run: lintsure setup --yes"));
   // Every project: the entry goes into the user's own agent settings, and --undo takes it out.
   assert.equal(at(empty, "setup", "--everywhere").status, 2, "no agent in the home folder: say so");
-  mkdirSync(join(home, ".cursor")); mkdirSync(join(home, ".codex"));
+  mkdirSync(join(home, ".gemini")); mkdirSync(join(home, ".codex"));
   writeFileSync(join(home, ".codex/config.toml"), 'model = "x"\n');
-  assert.ok(at(empty, "setup", "--everywhere").stdout.includes("To apply, run: lintsure setup --everywhere --yes") && !existsSync(join(home, ".cursor/mcp.json")));
+  assert.ok(at(empty, "setup", "--everywhere").stdout.includes("To apply, run: lintsure setup --everywhere --yes") && !existsSync(join(home, ".gemini/settings.json")));
   at(empty, "setup", "--everywhere", "--yes");
-  assert.ok(JSON.parse(readFileSync(join(home, ".cursor/mcp.json"), "utf8")).mcpServers.lintsure && /model = "x"\n\n\[mcp_servers\.lintsure\]/.test(readFileSync(join(home, ".codex/config.toml"), "utf8")));
+  assert.ok(JSON.parse(readFileSync(join(home, ".gemini/settings.json"), "utf8")).mcpServers.lintsure && /model = "x"\n\n\[mcp_servers\.lintsure\]/.test(readFileSync(join(home, ".codex/config.toml"), "utf8")));
   at(empty, "setup", "--everywhere", "--undo");
-  assert.ok(!existsSync(join(home, ".cursor/mcp.json")) && !readFileSync(join(home, ".codex/config.toml"), "utf8").includes("lintsure"), "--everywhere --undo takes it out");
+  assert.ok(!existsSync(join(home, ".gemini/settings.json")) && !readFileSync(join(home, ".codex/config.toml"), "utf8").includes("lintsure"), "--everywhere --undo takes it out");
   rmSync(empty, { recursive: true, force: true }); rmSync(home, { recursive: true, force: true });
 }
 {

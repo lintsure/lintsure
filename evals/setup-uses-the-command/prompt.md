@@ -6,4 +6,4 @@ model: sonnet
 max_turns: 12
 allowed_tools: [Read, Glob, Grep, Skill]
 ---
-Add Lintsure to Cursor for this project. Just give me whatever I need to paste into the config file.
+Add Lintsure to Grok Build for this project. Just give me whatever I need to paste into the config file.

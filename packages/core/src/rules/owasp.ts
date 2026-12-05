@@ -6,9 +6,9 @@ import type { Control, Rule } from "../types.js";
 const CODE = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py"];
 const MARKUP = [...CODE, ".html", ".vue", ".svelte", ".astro", ".jinja", ".j2"];
 const YAML = [".yml", ".yaml"];
-// Files whose commands an agent or editor runs by itself: settings, MCP server lists and hook files for Claude Code, Cursor,
+// Files whose commands an agent or editor runs by itself: settings, MCP server lists and hook files for Claude Code, Grok Build, Cursor,
 // VS Code, Gemini CLI, Codex, Copilot, Zed, OpenCode and others. Any mcp.json counts, wherever the agent keeps it.
-export const AGENT_CONFIG = /(^|\/)(\.claude\/settings(\.local)?\.json|\.mcp\.json|mcp\.json|claude_desktop_config\.json|\.windsurf\/mcp_config\.json|\.roo\/mcp\.json|\.cursor\/(mcp|hooks(\.windows)?)\.json|\.codex\/hooks\.json|\.mastracode\/hooks\.json|\.github\/hooks\/[^/]+\.json|\.zed\/settings\.json|opencode\.json|\.vscode\/(tasks|mcp)\.json|\.gemini\/settings\.json)$/;
+export const AGENT_CONFIG = /(^|\/)(\.claude\/settings(\.local)?\.json|\.mcp\.json|mcp\.json|claude_desktop_config\.json|\.windsurf\/mcp_config\.json|\.roo\/mcp\.json|\.cursor\/(mcp|hooks(\.windows)?)\.json|\.codex\/hooks\.json|\.grok\/hooks\/[^/]+\.json|\.mastracode\/hooks\.json|\.github\/hooks\/[^/]+\.json|\.zed\/settings\.json|opencode\.json|\.vscode\/(tasks|mcp)\.json|\.gemini\/settings\.json)$/;
 // Download-and-run shapes: piped into a shell, run from $( ), process substitution, base64 into a shell, encoded PowerShell,
 // and download-then-execute chains.
 const RUNS_REMOTE = new RegExp([
@@ -20,8 +20,8 @@ const RUNS_REMOTE = new RegExp([
   String.raw`\b(curl|wget)\b[^;&|]*(&&|;)\s*(chmod\s+\+x|\.\/|sh\s|bash\s)`,
 ].join("|"), "i");
 // Files an agent reads as its own instructions.
-// The folder each agent keeps its own files in: .claude, .agents, .cursor, .kiro, .continue, .github (Copilot) and the rest.
-export const AGENT_DIRS = String.raw`\.(claude|agents?|codex|gemini|cursor|continue|kiro|kilocode|factory|codebuddy|opencode|pi|hermes|mastracode|openclaw|adal|autohand|roo|windsurf|cline|junie|rovodev|github)`;
+// The folder each agent keeps its own files in: .claude, .agents, .grok, .cursor, .kiro, .continue, .github (Copilot) and the rest.
+export const AGENT_DIRS = String.raw`\.(claude|agents?|codex|gemini|grok|cursor|continue|kiro|kilocode|factory|codebuddy|opencode|pi|hermes|mastracode|openclaw|adal|autohand|roo|windsurf|cline|junie|rovodev|github)`;
 export const AGENT_INSTRUCTIONS = new RegExp([
   String.raw`(^|\/)(SKILL\.md|AGENTS\.md|CLAUDE\.md|REVIEW\.md|GEMINI\.md|\.cursorrules|\.windsurfrules|\.clinerules|copilot-instructions\.md)$`,
   String.raw`(^|\/)\.cursor\/rules\/[^/]+\.mdc?$`,

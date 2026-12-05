@@ -11,7 +11,8 @@ export interface Agent { id: string; name: string; file: string; key: "mcpServer
 /** Project-level MCP config files. `marker` is the folder that shows the project uses that agent. */
 export const AGENTS: Agent[] = [
   { id: "claude", name: "Claude Code", file: ".mcp.json", key: "mcpServers", marker: ".claude" },
-  { id: "cursor", name: "Cursor", file: ".cursor/mcp.json", key: "mcpServers", marker: ".cursor" },
+  // Grok Build reads the same .mcp.json as Claude Code, so it shares that entry.
+  { id: "grok", name: "Grok Build", file: ".mcp.json", key: "mcpServers", marker: ".grok" },
   { id: "vscode", name: "VS Code (Copilot)", file: ".vscode/mcp.json", key: "servers", marker: ".vscode" },
   { id: "gemini", name: "Gemini CLI", file: ".gemini/settings.json", key: "mcpServers", marker: ".gemini" },
   // Codex keeps its config as TOML, one table per server. It reads a project's file only for projects marked as trusted.
@@ -63,19 +64,21 @@ export const CONNECT_NOTE = "Connecting adds one entry to the agent's config fil
 
 /** The agent running this command, from the environment it sets, so setup connects the one that asked. */
 export function callingAgent(env: Record<string, string | undefined> = process.env): Agent | undefined {
-  const id = env.CLAUDECODE ? "claude" : env.GEMINI_CLI ? "gemini" : env.CURSOR_AGENT || env.CURSOR_TRACE_ID ? "cursor" : Object.keys(env).some((k) => k.startsWith("CODEX_")) ? "codex" : undefined;
+  const id = env.CLAUDECODE ? "claude" : env.GEMINI_CLI ? "gemini" : env.GROK_SESSION_ID || env.GROK_WORKSPACE_ROOT ? "grok" : Object.keys(env).some((k) => k.startsWith("CODEX_")) ? "codex" : undefined;
   return AGENTS.find((a) => a.id === id);
 }
 
+/** One step per config file: Claude Code and Grok Build share .mcp.json, so it is written once. */
+const oneEach = (list: Agent[]) => list.filter((a, i) => list.findIndex((b) => b.file === a.file) === i);
 /** Agents to set up: the ones named, or the ones whose folder exists, with Claude Code as the default. */
 export async function pick(root: string, names?: string[]): Promise<Agent[] | string> {
   if (names) {
     const bad = names.filter((n) => !AGENTS.some((a) => a.id === n));
-    return bad.length ? `Unknown agent: ${bad.join(", ")}. Use ${AGENTS.map((a) => a.id).join(", ")}.` : AGENTS.filter((a) => names.includes(a.id));
+    return bad.length ? `Unknown agent: ${bad.join(", ")}. Use ${AGENTS.map((a) => a.id).join(", ")}.` : oneEach(AGENTS.filter((a) => names.includes(a.id)));
   }
   const found = await detected(root), me = callingAgent();
   if (me && !found.includes(me)) found.push(me);
-  return found.length ? found : [AGENTS[0]];
+  return found.length ? oneEach(found) : [AGENTS[0]];
 }
 
 export async function setup(root: string, agents: Agent[], apply: boolean, scope = ""): Promise<number> {

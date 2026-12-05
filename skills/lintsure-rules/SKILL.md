@@ -1,7 +1,7 @@
 ---
 name: lintsure-rules
 description: >-
-  Use whenever a message starts with "Lintsure:" followed by a rule in plain words ("Lintsure: never let it touch the payment code", "Lintsure: always use our logger"), and whenever the user states a standing rule for how agents must work in this project (never, always, don't, only, ask before). Also use when the user wants to set up, suggest, add or see Lintsure rules ("Lintsure, suggest rules", "what rules do we have"), or share them with other agents ("make Cursor follow these too"). Turns the words into one rule, tries it, and writes it to .lintsure/rules.yml only after the user agrees.
+  Use whenever a message starts with "Lintsure:" followed by a rule in plain words ("Lintsure: never let it touch the payment code", "Lintsure: always use our logger"), and whenever the user states a standing rule for how agents must work in this project (never, always, don't, only, ask before). Also use when the user wants to set up, suggest, add or see Lintsure rules ("Lintsure, suggest rules", "what rules do we have"), or share them with other agents ("make Grok Build follow these too"). Turns the words into one rule, tries it, and writes it to .lintsure/rules.yml only after the user agrees.
 ---
 
 # Lintsure rules
@@ -39,9 +39,9 @@ Run `rules.mjs list` and show the list.
 
 ## Share the rules with other agents
 
-Each agent (Cursor, Codex, Copilot, Claude Code) reads its own instruction file. When the user wants them to follow the same rules, or after setting up rules for the first time, offer once:
+Each agent (Grok Build, Codex, Copilot, Claude Code) reads its own instruction file. When the user wants them to follow the same rules, or after setting up rules for the first time, offer once:
 
-1. Run `rules.mjs sync`. It writes the rules to `AGENTS.md` and `.cursor/rules/lintsure.mdc`, plus `.github/copilot-instructions.md` and `CLAUDE.md` if those files exist. To pick, pass targets: `rules.mjs sync agents,cursor,copilot,claude`.
+1. Run `rules.mjs sync`. It writes the rules to `AGENTS.md` and `.grok/rules/lintsure.md`, plus `.github/copilot-instructions.md` and `CLAUDE.md` if those files exist. To pick, pass targets: `rules.mjs sync agents,grok,copilot,claude`.
 2. In shared files Lintsure only writes its own marked block; the user's text stays as it is. Tell the user which files changed.
 3. After that, adding a rule with `rules.mjs write` keeps those files in step by itself.
 4. To take it out again: `rules.mjs unsync`.

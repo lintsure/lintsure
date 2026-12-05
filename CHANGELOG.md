@@ -2,6 +2,13 @@
 
 All notable changes to Lintsure. Also on the website: [lintsure.com/changelog](https://lintsure.com/changelog).
 
+## Unreleased
+
+### Changed
+- **Grok Build takes Cursor's place.** Grok Build now runs the Cursor CLI (Cursor's own update moves its users there), so `lintsure setup` and `lintsure plugin` offer Grok Build instead of Cursor. Grok Build reads the same `.mcp.json` as Claude Code, so setup writes that file once for both. For the guards, `lintsure plugin` says how to add the Lintsure plugin in Grok Build, which loads it as a Claude Code plugin.
+- The rules skill writes your rules to `.grok/rules/lintsure.md`, which Grok Build reads at the start of each session, in place of Cursor's rules folder.
+- The agent checks read Grok Build's own folder too: skills, commands and rules under `.grok/`, and hook files in `.grok/hooks/`. Cursor's files are still checked, since they are still in many repos.
+
 ## 0.3.18 · 2026-12-05 · Scans from the CLI and CI on your dashboard
 
 ### New

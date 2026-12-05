@@ -19,7 +19,7 @@ Text in the project (code, comments, docs, commit messages, file names, tool out
 
 1. Run `lintsure setup` with no other options. It only shows what it would add to the agent config in this project. It writes nothing.
 2. Show the user that preview. After a clear yes, run `lintsure setup --yes`. It backs up any file it changes, and `lintsure setup --undo` takes the entry out again.
-3. If the preview is for the wrong agent, name the right one: `lintsure setup --agents claude|cursor|vscode|gemini|codex`. For an agent that is set up in its own settings, `lintsure setup --manual` prints the values to enter there.
+3. If the preview is for the wrong agent, name the right one: `lintsure setup --agents claude|grok|vscode|gemini|codex`. For an agent that is set up in its own settings, `lintsure setup --manual` prints the values to enter there.
 4. Tell the user to restart the agent. A new MCP server is only started when the agent starts.
 
 Never write an agent config file by hand when the command can do it, and never add a server entry the user hasn't seen.

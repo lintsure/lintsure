@@ -1,5 +1,5 @@
 // One rules file for every agent: writes the rules from .lintsure/rules.yml into the instruction files other agents
-// read (AGENTS.md for Codex and many others, Cursor's rules folder, GitHub Copilot, CLAUDE.md). Lintsure owns only its
+// read (AGENTS.md for Codex and many others, Grok Build's rules folder, GitHub Copilot, CLAUDE.md). Lintsure owns only its
 // own marked block in shared files, so the user's text around it is never touched.
 import { readFileSync, writeFileSync, mkdirSync, existsSync, unlinkSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -8,7 +8,7 @@ import { fileRules } from "./lib.mjs";
 const START = "<!-- lintsure:rules:start -->", END = "<!-- lintsure:rules:end -->";
 export const TARGETS = {
   agents: { file: "AGENTS.md", shared: true, label: "AGENTS.md (Codex, Jules, Amp, Zed and other agents)" },
-  cursor: { file: ".cursor/rules/lintsure.mdc", shared: false, label: "Cursor (.cursor/rules/lintsure.mdc)" },
+  grok: { file: ".grok/rules/lintsure.md", shared: false, label: "Grok Build (.grok/rules/lintsure.md)" },
   copilot: { file: ".github/copilot-instructions.md", shared: true, label: "GitHub Copilot (.github/copilot-instructions.md)" },
   claude: { file: "CLAUDE.md", shared: true, label: "CLAUDE.md (Claude Code without the plugin)" },
 };
@@ -51,11 +51,11 @@ export function synced(root) {
   }).map(([k]) => k);
 }
 
-/** Writes the rules to the chosen targets. Default: AGENTS.md and Cursor, plus Copilot and CLAUDE.md when those files exist. */
+/** Writes the rules to the chosen targets. Default: AGENTS.md and Grok Build, plus Copilot and CLAUDE.md when those files exist. */
 export function sync(root, want) {
   const text = block(root);
   if (!text) return { written: [], note: "No rules in .lintsure/rules.yml yet." };
-  const keys = want?.length ? want.filter((k) => TARGETS[k]) : ["agents", "cursor", ...["copilot", "claude"].filter((k) => existsSync(join(root, TARGETS[k].file)))];
+  const keys = want?.length ? want.filter((k) => TARGETS[k]) : ["agents", "grok", ...["copilot", "claude"].filter((k) => existsSync(join(root, TARGETS[k].file)))];
   for (const k of keys) put(join(root, TARGETS[k].file), text, TARGETS[k].shared);
   return { written: keys.map((k) => TARGETS[k].label) };
 }

@@ -5,7 +5,7 @@
 <h1 align="center">Lintsure</h1>
 
 <p align="center"><strong>Keep your AI coding agents on track and in context.</strong><br>
-Lintsure checks the code Claude Code, Cursor, Codex and other agents write, and holds them to your project's rules. It finds secrets in source, databases left open, made-up imports and unsafe agent settings, and maps each finding to OWASP, GDPR and the EU AI Act. It runs on your machine and never sends your code anywhere.</p>
+Lintsure checks the code Claude Code, Grok Build, Codex and other agents write, and holds them to your project's rules. It finds secrets in source, databases left open, made-up imports and unsafe agent settings, and maps each finding to OWASP, GDPR and the EU AI Act. It runs on your machine and never sends your code anywhere.</p>
 
 <p align="center">
   <a href="https://github.com/lintsure/lintsure/actions/workflows/ci.yml"><img src="https://github.com/lintsure/lintsure/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -44,7 +44,7 @@ gap      src/config.ts:2   Secret or private key committed to source
 gap      src/users.ts:5    Personal data written to logs
 ```
 
-The plugin adds guards that work while the agent edits: Drift Guard (your project's rules, made-up imports), Danger Guard (risky shell commands), Secret Guard and Loop Guard. One command installs it for Claude Code, Cursor, Codex and Gemini CLI, and it shows what it will write first:
+The plugin adds guards that work while the agent edits: Drift Guard (your project's rules, made-up imports), Danger Guard (risky shell commands), Secret Guard and Loop Guard. One command installs it for Claude Code, Grok Build, Codex and Gemini CLI, and it shows what it will write first:
 
 ```bash
 npx lintsure plugin
@@ -94,7 +94,7 @@ Every finding shows:
 
 It also lists what code can't prove (access reviews, training records, contracts), and it can write a multi-page **assessment report** with a human review and sign-off page (`--report`).
 
-**Common questions it answers:** Is there a security scanner for code written by Claude Code or Cursor? How do I stop my AI agent from committing secrets? Is there an MCP server that checks code against OWASP or GDPR? How do I make my coding agent follow project rules?
+**Common questions it answers:** Is there a security scanner for code written by Claude Code or Grok Build? How do I stop my AI agent from committing secrets? Is there an MCP server that checks code against OWASP or GDPR? How do I make my coding agent follow project rules?
 
 ## How it connects
 
@@ -134,7 +134,7 @@ We'd rather say this up front than have you find out later:
 
 > **Status: Beta.** All rules are in Beta: their mappings are our own reading of the public texts, not independently reviewed. 
 
-Add it to the coding agents this project uses (Claude Code, Cursor, VS Code, Gemini CLI). It shows the change first and backs up any file it edits:
+Add it to the coding agents this project uses (Claude Code, Grok Build, VS Code, Gemini CLI). It shows the change first and backs up any file it edits:
 
 ```bash
 npx lintsure setup          # asks: every project, or only this one
@@ -150,7 +150,7 @@ Or add it yourself in Claude Code: `claude mcp add lintsure -- npx -y @lintsure/
 
 From source: `git clone`, `npm install`, `npm test`, then `node packages/cli/dist/src/index.js scan /path/to/your-app`.
 
-Then ask: *check this repo for compliance*. Setup for Cursor, Codex and Devin Desktop (formerly Windsurf), every CLI flag, the report format and the full rules reference are in the **[docs](https://lintsure.com/docs)**.
+Then ask: *check this repo for compliance*. Setup for Grok Build, Codex and Devin Desktop (formerly Windsurf), every CLI flag, the report format and the full rules reference are in the **[docs](https://lintsure.com/docs)**.
 
 Run it on every pull request with **[lintsure/action](https://github.com/lintsure/action)**.
 

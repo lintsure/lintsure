@@ -13,7 +13,7 @@ Lintsure is a command-line tool, an MCP server and a GitHub Action, so most peop
 
 - Node 22 or newer on Windows, macOS and Linux.
 - Any terminal and screen reader that reads plain text output.
-- Editors that read SARIF or MCP, such as VS Code, Cursor and Claude Code.
+- Editors that read SARIF or MCP, such as VS Code, Grok Build and Claude Code.
 
 ## Known limits
 

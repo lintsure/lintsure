@@ -14,7 +14,7 @@ const TOPICS: [RegExp, string[]][] = [
   [/\b(webhooks?|fetch\w*|urls?|proxy|crawl\w*|scrap\w*|preview)\b/i, ["ssrf", "transport", "redirect"]],
   [/\b(api|endpoints?|routes?|server|backend|handlers?)\b/i, ["cors", "error", "sql", "mass", "config"]],
   [/\b(shell|commands?|exec\w*|scripts?|cli|deploy\w*|ci|github actions?|workflows?)\b/i, ["cmd", "ci", "deps", "code"]],
-  [/\b(hooks?|mcp|cursor|claude code|agent config)\b/i, ["agent"]],
+  [/\b(hooks?|mcp|cursor|grok build|claude code|agent config)\b/i, ["agent"]],
   [/\b(env\w*|keys?|secrets?|tokens?|config\w*)\b/i, ["secret", "release", "config"]],
   [/\b(html|render\w*|templates?|markdown|comments?|rich text)\b/i, ["xss", "template"]],
   [/\b(mobile|android|ios|react native|expo)\b/i, ["mobile"]],
