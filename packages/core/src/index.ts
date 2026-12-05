@@ -226,7 +226,7 @@ export function inDevBranch(lines: string[], i: number): boolean {
     const at = indent(lines[k]);
     if (at < 0 || at >= level) continue;
     level = at;
-    if (/^\s*(\}\s*)?else\s*[:{]?\s*$/.test(lines[k])) { // a plain else: its `if` is the nearest opener above at the same indent
+    if (/^(\}\s*)?else\s*[:{]?$/.test(lines[k].trim())) { // a plain else: its `if` is the nearest opener above at the same indent
       const open = lines.slice(Math.max(0, k - 30), k).reverse().find((x) => indent(x) === at && opens.test(x));
       if (open && /\b(is_?prod(uction)?|production)\b/i.test(open) && !negated(open)) return true;
     } else if (opens.test(lines[k]) && (negated(lines[k]) || DEV_CONDITION.test(lines[k]))) return true;
@@ -248,17 +248,17 @@ export function localMaskers(lines: string[]): string[] {
 export function importedNames(file: string, text: string, files: Set<string>, byEnding?: (ending: string) => string | undefined): { local: string; name: string; from: string }[] {
   const dir = file.includes("/") ? file.slice(0, file.lastIndexOf("/")) : "";
   const norm = (p: string) => { const out: string[] = []; for (const s of p.split("/")) { if (s === "..") out.pop(); else if (s && s !== ".") out.push(s); } return out.join("/"); };
-  const names = (list: string, sep: RegExp) => list.split(",").map((x) => x.trim().replace(/^type\s+/, "")).filter(Boolean).map((x) => { const [name, local] = x.split(sep).map((y) => y.trim()); return { name, local: local ?? name }; });
+  const names = (list: string, sep: string) => list.split(",").map((x) => x.replace(/\s+/g, " ").trim().replace(/^type /, "")).filter(Boolean).map((x) => { const [name, local] = x.split(sep).map((y) => y.trim()); return { name, local: local ?? name }; });
   const out: { local: string; name: string; from: string }[] = [];
   if (/\.py$/.test(file)) {
-    for (const m of text.matchAll(/^[ \t]*from[ \t]+(\.*)([\w.]*)[ \t]+import[ \t]+(?:\(([^)]*)\)|([^#\n]+))/gm)) {
-      const mod = m[2].split(".").filter(Boolean).join("/");
-      const base = m[1] ? norm(`${dir}/${"../".repeat(m[1].length - 1)}${mod}`) : mod;
+    for (const m of text.matchAll(/^[ \t]*from[ \t]+(\.+[\w.]*|[\w.]+)[ \t]+import[ \t]+(?:\(([^)]*)\)|([^#\n]+))/gm)) {
+      const dots = /^\.*/.exec(m[1])![0], mod = m[1].slice(dots.length).split(".").filter(Boolean).join("/");
+      const base = dots ? norm(`${dir}/${"../".repeat(dots.length - 1)}${mod}`) : mod;
       if (!base) continue;
       const ends = [`${base}.py`, `${base}/__init__.py`];
       const find = byEnding ?? ((e: string) => { for (const f of files) if (f === e || f.endsWith("/" + e)) return f; return undefined; });
-      const from = m[1] ? ends.find((e) => files.has(e)) : ends.map(find).find(Boolean);
-      if (from) for (const n of names(m[3] ?? m[4], /\s+as\s+/)) out.push({ ...n, from });
+      const from = dots ? ends.find((e) => files.has(e)) : ends.map(find).find(Boolean);
+      if (from) for (const n of names(m[2] ?? m[3], " as ")) out.push({ ...n, from });
     }
     return out;
   }
@@ -269,7 +269,7 @@ export function importedNames(file: string, text: string, files: Set<string>, by
   };
   for (const m of text.matchAll(/\bimport\s*(?:type\s*)?\{([^}]*)\}\s*from\s*["']([^"'\n]+)["']|\b(?:const|let|var)\s*\{([^}]*)\}\s*=\s*require\(\s*["']([^"'\n]+)["']\s*\)/g)) {
     const from = resolve(m[2] ?? m[4]);
-    if (from) for (const n of names(m[1] ?? m[3], m[1] != null ? /\s+as\s+/ : /\s*:\s*/)) out.push({ ...n, from });
+    if (from) for (const n of names(m[1] ?? m[3], m[1] != null ? " as " : ":")) out.push({ ...n, from });
   }
   return out;
 }
