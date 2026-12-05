@@ -2,7 +2,7 @@
 
 All notable changes to Lintsure. Also on the website: [lintsure.com/changelog](https://lintsure.com/changelog).
 
-## Unreleased
+## 0.3.19 · 2026-12-05 · Grok Build in place of Cursor
 
 ### Changed
 - **Grok Build takes Cursor's place.** Grok Build now runs the Cursor CLI (Cursor's own update moves its users there), so `lintsure setup` and `lintsure plugin` offer Grok Build instead of Cursor. Grok Build reads the same `.mcp.json` as Claude Code, so setup writes that file once for both. For the guards, `lintsure plugin` says how to add the Lintsure plugin in Grok Build, which loads it as a Claude Code plugin.
