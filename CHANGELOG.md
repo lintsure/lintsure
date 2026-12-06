@@ -2,7 +2,7 @@
 
 All notable changes to Lintsure. Also on the website: [lintsure.com/changelog](https://lintsure.com/changelog).
 
-## Unreleased
+## 0.3.20 · 2026-12-06 · A ninth framework, rules per agent and a Docker image
 
 ### New
 - **A Docker image for places where `npx` is not allowed**: `ghcr.io/lintsure/lintsure`, published with each release. It holds the CLI and the MCP server. The image build is also fixed, it had stopped working when the build started writing the docs.
