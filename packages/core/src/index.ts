@@ -5,6 +5,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { basename, extname, join, relative, sep } from "node:path";
 import { outsideFor } from "./knowledge/index.js";
 import { MASKED, rules } from "./rules/index.js";
+import { rustTestLines } from "./rules/rust.js";
 import type { Finding, FrameworkId, Patch, Report, Severity } from "./types.js";
 import { proposalFor } from "./guidance.js";
 import { applyReview, fingerprint, isOpen, parseSkillRecord, SKILL_TREE, skillHash, SKILLS_RECORD } from "./review.js";
@@ -52,7 +53,7 @@ export function nextSteps(r: Report): string[] {
   for (const f of r.findings) if (f.accepted && !f.accepted.expired) perRule.set(f.ruleId, (perRule.get(f.ruleId) ?? 0) + 1);
   const repeats = [...perRule].filter(([, n]) => n >= 2); // twice is a pattern: the bar teams use before they write a rule down
   return [
-    gaps ? `Review the ${gaps} gap${gaps === 1 ? "" : "s"} and decide how to fix each one. Approve any change before it is made.` : "No gaps were found by the current rules. Keep checking as the code changes.",
+    gaps ? `Review the ${gaps} gap${gaps === 1 ? "" : "s"} and decide how to fix each one. Approve any change before it is made.` : r.thinCoverage ? `No gaps were found, but most of this project is ${r.thinCoverage}, which Lintsure checks for secrets and settings only. Treat the ${r.thinCoverage} code as not checked.` : "No gaps were found by the current rules. Keep checking as the code changes.",
     partial ? `Check the ${partial} partial finding${partial === 1 ? "" : "s"}: each depends on context only you can confirm.` : "",
     `Work through the ${r.outside.length} item${r.outside.length === 1 ? "" : "s"} that live outside code. Code checks alone are not enough for a full review.`,
     ...repeats.map(([rule, n]) => `You have accepted ${rule} ${n} times. If it never applies to this project, say so once in lintsure.config.yaml (under rules, or an ignore path) and keep the reason there.`),
@@ -158,8 +159,11 @@ export async function listFiles(root: string, ignore: string[] = []): Promise<st
   const out: string[] = [];
   const ignored = (p: string) => { const r = relative(root, p).split(sep).join("/"); return ignore.some((i) => r === i || r.startsWith(i + "/")); };
   async function walk(dir: string) {
-    for (const e of await readdir(dir, { withFileTypes: true })) {
+    const entries = await readdir(dir, { withFileTypes: true });
+    const cargo = entries.some((e) => e.name === "Cargo.toml");
+    for (const e of entries) {
       if (SKIP.has(e.name) || BUNDLED.test(e.name)) continue;
+      if (cargo && e.name === "target" && e.isDirectory()) continue; // Cargo's build output, generated .rs files included
       const p = join(dir, e.name);
       if (ignored(p)) continue;
       // Lintsure's own reports quote the flagged lines, so scanning them would flag the same code again.
@@ -180,7 +184,7 @@ const LIVE_ROOT = /(^|\/)(app|pages|api|routes|supabase\/functions|src|lib|serve
 const NS_FOLDER = /(^|\/)(tests?|__tests__|__mocks__|mocks?|spec|fixtures?|__fixtures__|e2e|examples?|samples?|demos?|cookbooks?|docs?|stories|storybook|seeds?|seeders|benchmarks?|loadtests?|load-tests?|testdata|test-data|scripts?|\.agents|\.claude|\.cursor|\.devcontainer)\//i;
 // Dev scripts at the top of a repo (scripts/test-*.mjs, build and seed helpers) and agent tooling (.agents/, .claude/)
 // don't ship: they were the largest single source of false alarms in the 0.3.9 labelled sample (44 of 242).
-const TEST_FILE = /(^|\/)__tests__\/|(^|\/)test[-_]?(utils?|helpers?|rig)\/|(^|\/)test-[^/]+\.[cm]?[jt]s$|[._-]tests?\/|\.(test|spec|stories)\.[cm]?[jt]sx?$|(^|\/)test_[^/]+\.py$|_test\.(py|go)$|(^|\/)(conftest\.py|pytest\.ini|tox\.ini)$/i;
+const TEST_FILE = /(^|\/)__tests__\/|(^|\/)test[-_]?(utils?|helpers?|rig)\/|(^|\/)test-[^/]+\.[cm]?[jt]s$|[._-]tests?\/|\.(test|spec|stories)\.[cm]?[jt]sx?$|(^|\/)test_[^/]+\.py$|_test\.(py|go)$|(^|\/)(conftest\.py|pytest\.ini|tox\.ini)$|(^|\/)(tests?|test_[^/]+|[^/]+_tests?)\.rs$|(^|\/)benches\//i;
 // Files named for what they hold: seed.js, seed-users.ts, demo.ts, mock-data.ts, orders.mock.ts, user.fixture.ts.
 const DEV_FILE = /(^|\/)(seeds?|demo|mocks?)([-_.][\w.-]*)?\.([cm]?[jt]sx?|py)$|\.(mock|fixtures?)\.[cm]?[jt]sx?$/i;
 // Test and fixture folders. Agent-tooling rules read .claude/ and .agents/ on purpose, but a hostile SKILL.md kept as a
@@ -393,8 +397,13 @@ export function blankStrings(l: string): string {
   }
   return q ? out + l.slice(start) : out; // an unclosed quote is left as it was, like the old regex that didn't match it
 }
+// Source files by language, for the "most of this project is ..." line. FULL_LANGUAGES have rules written for them.
+const LANGUAGES: Record<string, string> = { ".ts": "TypeScript", ".tsx": "TypeScript", ".mts": "TypeScript", ".cts": "TypeScript", ".js": "JavaScript", ".jsx": "JavaScript", ".mjs": "JavaScript", ".cjs": "JavaScript",
+  ".vue": "JavaScript", ".svelte": "JavaScript", ".astro": "JavaScript", ".py": "Python", ".rs": "Rust", ".go": "Go", ".java": "Java", ".kt": "Kotlin", ".swift": "Swift", ".dart": "Dart", ".rb": "Ruby", ".php": "PHP", ".cs": "C#",
+  ".c": "C", ".h": "C", ".cpp": "C++", ".cc": "C++", ".hpp": "C++", ".scala": "Scala", ".ex": "Elixir", ".exs": "Elixir", ".zig": "Zig", ".lua": "Lua", ".pl": "Perl", ".r": "R", ".jl": "Julia", ".hs": "Haskell", ".clj": "Clojure", ".erl": "Erlang" };
+const FULL_LANGUAGES = new Set(["TypeScript", "JavaScript", "Python", "Rust"]);
 const HASH_COMMENTS = new Set([".py", ".rb", ".sh", ".yml", ".yaml", ".toml", ".env"]);
-const C_LIKE = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".java", ".kt", ".swift", ".go", ".css", ".scss"]);
+const C_LIKE = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".java", ".kt", ".swift", ".go", ".rs", ".css", ".scss"]);
 
 // Statement window (review step A): formatters split one call over several lines, and a rule that reads one line
 // never sees `logger.info("signup", {` and `email: user.email` together. These are the files where that happens.
@@ -620,11 +629,13 @@ export async function scan(root: string, frameworks: FrameworkId[] = ALL_FRAMEWO
     for (const [k, abs] of all.entries()) if (r.sharedFiles!.test(paths[k])) files[paths[k]] = (await textOf(abs)) ?? "";
     sharedFiles.set(r.id, files);
   }
+  const variantKeys = new Set(active.flatMap((r) => Object.keys(r.variants ?? {})));
   for (const abs of all) {
     const ext = extOf(abs);
     const name = basename(abs);
     const file = relative(root, abs).split(sep).join("/");
-    const relevant = active.filter((r) => r.extensions.includes(ext) && (!r.fileName || r.fileName.test(name)) && (!r.pathMatch || r.pathMatch.test(file)) && !r.unlessPath?.test(file));
+    const pool = variantKeys.has(name) || variantKeys.has(ext) ? active.map((r) => { const v = r.variants?.[name] ?? r.variants?.[ext]; return v ? { ...r, test: undefined, fileTest: undefined, ...v } : r; }) : active;
+    const relevant = pool.filter((r) => r.extensions.includes(ext) && (!r.fileName || r.fileName.test(name)) && (!r.pathMatch || r.pathMatch.test(file)) && !r.unlessPath?.test(file));
     if (!relevant.length) continue;
     const whole = await textOf(abs);
     if (whole === null) continue; // big, binary or unreadable
@@ -648,6 +659,8 @@ export async function scan(root: string, frameworks: FrameworkId[] = ALL_FRAMEWO
     const inTests = isNonShipping(file);
     if (inTests) nonShipping++;
     const comment = commentLines(lines, ext), example = exampleLines(lines, ext);
+    // Rust keeps unit tests inside the source file: those lines are read like a test file (secrets only, Partial).
+    const rsTest = ext === ".rs" ? rustTestLines(lines) : undefined;
     let tainted: Map<string, number> | undefined;
     let maskers: string[] | undefined;
     const fromOtherFiles = relevant.some((r) => r.id === "pii.logged") && /e-?mail|phone|passw|\bssn\b|birth|\bdob\b|card|iban|passport/i.test(whole) && /\b(import|require)\b/.test(whole) ? await importedMaskers(file, whole) : [];
@@ -672,6 +685,7 @@ export async function scan(root: string, frameworks: FrameworkId[] = ALL_FRAMEWO
       const hitLines = new Set<number>();
       if (r.test) lines.forEach((text, i) => {
         if (skip?.[i] || (prose[i] && !readsText)) return;
+        if (rsTest?.[i] && (!secret || PLACEHOLDER.test(text) || /PRIVATE KEY/.test(text))) return;
         if (example[i] && !(secret && !PLACEHOLDER.test(text))) return;
         let hit = r.test!(text), probe = text;
         if (!hit && HOP_RULES.has(r.id)) { const h = hopLine(lines, i, (tainted ??= taintedNames(lines))); if (h && r.test!(h)) { hit = "partial"; probe = h; } }
@@ -685,7 +699,7 @@ export async function scan(root: string, frameworks: FrameworkId[] = ALL_FRAMEWO
         if (REVIEWED.test(text) || (!secret && OTHER_LINTER.test(text))) return; // someone already looked at this line and marked it
         hitLines.add(i);
         if (secret && example[i] && ext === ".json") quoted.add(`${file}:${i + 1}`);
-        add(r, i + 1, hit === "partial" || (inTests && !TOOLING_RULES.has(r.id)) ? "partial" : r.status);
+        add(r, i + 1, hit === "partial" || rsTest?.[i] || (inTests && !TOOLING_RULES.has(r.id)) ? "partial" : r.status);
       });
       // A statement spread over several lines: test it as one, and report it only when no single line already did,
       // so line-by-line results never shrink (review step A).
@@ -703,12 +717,18 @@ export async function scan(root: string, frameworks: FrameworkId[] = ALL_FRAMEWO
       }
       // File rules see comment lines as blank, so "<img> in a comment" or a commented-out call doesn't count (field test).
       // A Python MCP tool's description is its docstring, so this rule reads docstrings too (it drops # and // lines itself).
-      if (r.fileTest) for (const n of r.fileTest(skip && r.id !== "mcp.tool-description-poisoned" ? lines.map((l, i) => (skip[i] ? "" : l)) : lines, shared.get(r.id), sharedFiles.get(r.id)))
+      // The unsafe rule looks for a SAFETY comment, so it keeps comments and drops only test code.
+      if (r.fileTest) for (const n of r.fileTest(r.id === "rust.unsafe-unexplained" ? lines.map((l, i) => (rsTest?.[i] ? "" : l)) : skip && r.id !== "mcp.tool-description-poisoned" ? lines.map((l, i) => (skip[i] || rsTest?.[i] ? "" : l)) : lines, shared.get(r.id), sharedFiles.get(r.id)))
         // A file rule's hit on a quoted line in a JSON data file is a stored line too, as for line rules above.
         if (!(DEV_BRANCH_RULES.has(r.id) && inDevBranch(lines, (typeof n === "number" ? n : n.line) - 1)) && !(ext === ".json" && example[(typeof n === "number" ? n : n.line) - 1])) typeof n === "number" ? add(r, n) : add(r, n.line, n.status);
     }
     if (ran) filesChecked++;
   }
+  // The language most of the code is in, when it is one the rules barely read: said plainly, so an empty result is not a pass.
+  const byLang = new Map<string, number>();
+  for (const p of paths) if (!isNonShipping(p)) { const n = LANGUAGES[extname(p)]; if (n) byLang.set(n, (byLang.get(n) ?? 0) + 1); }
+  const top = [...byLang].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+  const thin = top && !FULL_LANGUAGES.has(top[0]) ? { name: top[0], files: top[1] } : undefined;
   // Auditor: one finding per rule per line; stable order.
   const seen = new Set<string>();
   const unique = findings.filter((f) => { const k = `${f.ruleId}|${f.file}|${f.line}`; return seen.has(k) ? false : (seen.add(k), true); })
@@ -777,8 +797,10 @@ export async function scan(root: string, frameworks: FrameworkId[] = ALL_FRAMEWO
       ...(ignore.length ? [`Ignored by config: ${ignore.join(", ")}.`] : []),
       ...(nonShipping ? [`${nonShipping} test, fixture or tooling file${nonShipping === 1 ? " was" : "s were"} checked only for secrets and agent hooks.`] : []),
       "Each rule reads one file at a time. Data that flows between files, and how the app behaves when it runs, are not checked.",
-      "Languages beyond JavaScript, TypeScript and Python get secret and config checks only.",
+      ...(thin ? [`Most of the code here is ${thin.name} (${thin.files} files). Lintsure checks ${thin.name} for secrets and settings only, so no finding there means not checked, not clean.`] : []),
+      "JavaScript, TypeScript and Python get every rule. Rust gets a first set: injection, TLS, CORS, secrets, weak crypto and unsafe. Other languages get secret and config checks only.",
     ],
+    ...(thin ? { thinCoverage: thin.name } : {}),
   }, root, now.toISOString().slice(0, 10));
   report.record = await buildRecord(report, root, checkPoints, perRule, active.map((r) => r.id), active, ignore, { ...opts, now });
   return report;

@@ -2,7 +2,7 @@
   "name": "@lintsure/mcp",
   "version": "0.3.21",
   "mcpName": "io.github.lintsure/lintsure",
-  "description": "Lintsure MCP server: lets Claude Code, Grok Build, Codex, Gemini CLI and other agents check their own code against your rules and 119 security and privacy rules before they say they are done. Runs locally. Not an audit or legal advice.",
+  "description": "Lintsure MCP server: lets Claude Code, Grok Build, Codex, Gemini CLI and other agents check their own code against your rules and 120 security and privacy rules before they say they are done. Runs locally. Not an audit or legal advice.",
   "license": "Apache-2.0",
   "type": "module",
   "bin": {

@@ -47,6 +47,9 @@ export interface Rule {
   unlessInKey?: RegExp;
   /** Line rule: true when the line breaks the rule. Must be pure: same line, same answer. */
   test?(line: string): boolean | "partial";
+  /** Optional: a different check for one kind of file, keyed by file name ("Cargo.toml") or extension (".rs"). There it
+   *  replaces test and fileTest (and fileName, when given), so a language that reads differently keeps the same rule id. */
+  variants?: Record<string, Pick<Rule, "test" | "fileTest" | "fileName">>;
   /** File rule, for checks that need context (e.g. "an AI call with no logging in this file").
    *  Returns 1-based line numbers to flag. Must be pure. */
   fileTest?(lines: string[], shared?: string, files?: Record<string, string>): Array<number | { line: number; status: Status }>;
@@ -145,6 +148,8 @@ export interface Report {
   rulesOff?: string[];
   /** Set for --diff scans: the base the changes were compared with. Only findings on changed lines are listed. */
   diffBase?: string;
+  /** Set when most of the code is in a language that gets secret and settings checks only: its name. */
+  thinCoverage?: string;
   /** What this run did not look at, in plain words, so nobody reads silence as a pass. */
   notCovered?: string[];
   /** The dated record of this run: scope, what applies and why, check points, results by control, counts. */

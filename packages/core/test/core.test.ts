@@ -33,7 +33,7 @@ test("near misses in clean code are not flagged", async () => {
 
 test("known findings stay put", async () => {
   const r = await scan(root);
-  const got = r.findings.filter((f) => !/^(src\/(more|owasp|page|stack-client)\.|package\.json|\.github\/|supabase\/|next\.config|scripts\/|SECURITY\.md|sbom|bin\/|mobile\/|web\/|src\/llm\.)/.test(f.file)).map((f) => `${f.ruleId}@${f.file}:${f.line}`);
+  const got = r.findings.filter((f) => !/^(src\/(more|owasp|page|stack-client)\.|package\.json|\.github\/|supabase\/|next\.config|scripts\/|SECURITY\.md|sbom|bin\/|mobile\/|native\/|web\/|src\/llm\.)/.test(f.file)).map((f) => `${f.ruleId}@${f.file}:${f.line}`);
   assert.deepEqual(got, [
     "agent.approval-rule-files-open@.claude/approvals.yml:3",
     "agent.approval-author-alone@.claude/approvals.yml:6",
@@ -670,7 +670,7 @@ test("policy fingerprint is the same on every OS", async () => {
   // A fixed value, so CI on Linux catches any difference from Windows or macOS (paths, line endings).
   // It moves with every rules version: update it in the release commit.
   const r = await scan(root);
-  assert.equal(r.policy?.fingerprint, "1E84-5414");
+  assert.equal(r.policy?.fingerprint, "FABA-3EE5");
 });
 
 test("env files not ignored: Gap with a secret, Partial with public settings, quiet when ignored or example-only", () => {
@@ -1371,4 +1371,128 @@ test("a token is reported only with the plain HTTP server it belongs to", async 
   assert.deepEqual(mcpTokenOverHttp(other), [], "a local server's token next to another server's http address");
   const same = ["{", '  "mcpServers": {', '    "notes": {', '      "url": "http://mcp.example.com/mcp",', '      "headers": { "Authorization": "Bearer x" }', "    }", "  }", "}"];
   assert.deepEqual(mcpTokenOverHttp(same).map((f) => f.line), [5]);
+});
+
+test("Rust: each check fires on the bad form and stays quiet on the safe one", async () => {
+  const R = await import("../src/rules/rust.js");
+  const on = (fn: (l: string[]) => unknown[], src: string) => fn(src.split("\n")).length;
+  const status = (fn: (l: string[]) => unknown[], src: string) => { const h = fn(src.split("\n"))[0]; return typeof h === "number" ? "gap" : (h as { status: string } | undefined)?.status; };
+  // SQL: Gap for a handler's request argument, Partial for a value Lintsure can't place, quiet for names and binds.
+  const handler = `async fn user(Path(id): Path<String>, pool: Pool) {\n  let q = format!("SELECT * FROM users WHERE id = '{}'", id);\n}`.split("\n");
+  assert.deepEqual(R.rustSql(handler), [2]);
+  assert.deepEqual([...R.handlerInputs(`async fn f(\n  State(db): State<Db>,\n  Query(search): Query<Search>,\n  body: web::Json<New>,\n) -> Response {\n  x`.split("\n"), 5)].sort(), ["body", "search"]);
+  assert.equal(status(R.rustSql, `fn f(key: &str) {\n  let q = format!(\n    "DELETE FROM items WHERE key = {}",\n    key\n  );\n}`), "partial");
+  assert.equal(status(R.rustSql, `let q = "SELECT * FROM t WHERE k = '".to_owned() + &request_key;`), "partial");
+  assert.equal(on(R.rustSql, `let q = format!("SELECT {COLUMNS} FROM {table} WHERE id = $1");`), 0);
+  assert.equal(on(R.rustSql, `return Err(anyhow!(format!("SELECT failed FROM {}", name)));`), 0);
+  assert.equal(on(R.rustSql, `let m = format!("No active or archived session found matching '{target}'.");`), 0);
+  assert.equal(on(R.rustSql, `query(AssertSqlSafe(format!("DELETE FROM {t} WHERE v = {}", version)))`), 0);
+  assert.equal(status(R.rustSql, `clause.push_str(&format!(" AND name = '{}'", name));`), "partial");
+  // Shell: only a shell with -c and a built command. Command::new(program).arg(value) runs no shell.
+  assert.equal(status(R.rustShell, `Command::new("sh")\n  .arg("-c")\n  .arg(format!("convert {} out.png", params.file))\n  .output();`), "gap");
+  assert.equal(status(R.rustShell, `Command::new("cmd").args(["/C", &script]).status();`), "partial");
+  assert.equal(on(R.rustShell, `Command::new("sh").arg("-c").arg("echo ready").output();`), 0);
+  assert.equal(on(R.rustShell, `Command::new("git").arg(format!("--author={}", name)).output();`), 0);
+  assert.equal(on(R.rustShell, `Command::new(shell).arg("-c").arg(cmd).output();`), 0);
+  // TLS
+  assert.equal(R.rustTlsOff(`let c = Client::builder().danger_accept_invalid_certs(true).build()?;`), true);
+  assert.equal(R.rustTlsOff(`builder.set_verify(SslVerifyMode::NONE);`), true);
+  assert.equal(R.rustTlsOff(`.danger_accept_invalid_hostnames(config.accept_invalid_hostnames);`), "partial");
+  assert.equal(R.rustTlsOff(`impl ServerCertVerifier for NoVerifier {`), "partial");
+  assert.equal(R.rustTlsOff(`.danger_accept_invalid_certs(false)`), false);
+  assert.equal(R.rustTlsOff(`pub fn danger_accept_invalid_certs(self, accept: bool) -> ClientBuilder {`), false);
+  // CORS: the open origin counts only with credentials.
+  assert.equal(on(R.rustCors, `.wrap(Cors::permissive())`), 1);
+  assert.equal(on(R.rustCors, `.layer(CorsLayer::very_permissive())`), 1);
+  assert.equal(on(R.rustCors, `let cors = CorsLayer::new()\n  .allow_origin(AllowOrigin::mirror_request())\n  .allow_credentials(true);`), 1);
+  assert.equal(on(R.rustCors, `.layer(CorsLayer::permissive())`), 0);
+  assert.equal(on(R.rustCors, `let cors = warp::cors().allow_any_origin().allow_methods(vec!["GET"]);`), 0);
+  // Password hashing: the password must be what is hashed.
+  assert.equal(status(R.rustPasswordHash, `let digest = md5::compute(password.as_bytes());`), "gap");
+  assert.equal(status(R.rustPasswordHash, `let mut h = Sha256::new();\nh.update(password);`), "partial");
+  assert.equal(on(R.rustPasswordHash, `let etag = md5::compute(&file_bytes);`), 0);
+  assert.equal(on(R.rustPasswordHash, `let ciphertext_hash = Sha256::digest(ciphertext);\nlet p = passphrase.len();`), 0);
+  assert.equal(on(R.rustPasswordHash, `let mut ctx = Sha1::new();\nctx.update(password);\nctx.update(scramble);`), 0);
+  // Secrets written in the code.
+  assert.equal(on(R.rustDefaultSecret, `let s = env::var("JWT_SECRET").unwrap_or_else(|_| "dev-secret-key".to_string());`), 1);
+  assert.equal(on(R.rustDefaultSecret, `let s = env::var("JWT_SECRET")\n    .unwrap_or("change-me-please".into());`), 1);
+  assert.equal(on(R.rustDefaultSecret, `const JWT_SECRET: &[u8] = b"my-signing-key-1";`), 1);
+  assert.equal(on(R.rustDefaultSecret, `let s = env::var("JWT_SECRET").expect("JWT_SECRET must be set");`), 0);
+  for (const name of [`const AWS_SECRET_ACCESS_KEY: &str = "AWS_SECRET_ACCESS_KEY";`, `const SECRET_GROUP: &str = "secret";`, `const DUMMY_SECRET: &str = "local-aws-secret";`, `const LOCAL_SECRETS_FILENAME: &str = "local.age";`])
+    assert.equal(on(R.rustDefaultSecret, name), 0, name);
+  assert.equal(status(R.rustDefaultSecret, `let cipher = Aes256Gcm::new_from_slice(&[0; 32]).unwrap();`), "partial");
+  assert.equal(status(R.rustDefaultSecret, `let key_bytes = [3; 32];`), "partial");
+  assert.equal(on(R.rustDefaultSecret, `let mut key = [0u8; 32];`), 0);
+  const v = R.rustVariants;
+  assert.equal(v["jwt.weak-secret"][".rs"].test!(`encode(&Header::default(), &claims, &EncodingKey::from_secret("secret".as_ref()))`), true);
+  assert.equal(v["jwt.weak-secret"][".rs"].test!(`EncodingKey::from_secret(secret.as_bytes())`), false);
+  assert.equal(v["crypto.static-iv"][".rs"].test!(`let nonce = Nonce::from_slice(b"unique nonce");`), true);
+  assert.equal(v["crypto.static-iv"][".rs"].test!(`let nonce = Aes256Gcm::generate_nonce(&mut OsRng);`), false);
+  assert.equal(v["crypto.weak-cipher"][".rs"].test!(`let c = Des::new_from_slice(&key)?;`), true);
+  assert.equal(v["crypto.weak-cipher"][".rs"].test!(`let description = "des";`), false);
+  // Logs: values, not words in the text; a lexer's token is a word.
+  assert.equal(on(R.rustLogSecret, `dbg!(&password);`), 1);
+  assert.equal(on(R.rustLogSecret, `info!("signed in with {api_key}");`), 1);
+  assert.equal(on(R.rustLogSecret, `println!("password={} for {}", masked, user);`), 0);
+  assert.equal(on(R.rustLogSecret, `eprintln!("API key configured - {}", safe_format_key(&api_key));`), 0);
+  assert.equal(on(R.rustLogSecret, `debug!("token present: {}", token.is_some());`), 0);
+  assert.equal(on(R.rustLogSecret, `($($token:tt)*) => (::log::debug!($($token)*);)`), 0);
+  assert.equal(on(R.rustLogSecret, `enum TokenKind { Ident }\nfn f() { println!("{:?}", token); }`), 0);
+  // unsafe: the first block in a file with nothing written about why it is sound.
+  assert.deepEqual(R.rustUnsafe([`fn a() {`, `  unsafe { one() }`, `  unsafe { two() }`, `}`]), [2]);
+  assert.deepEqual(R.rustUnsafe([`// SAFETY: len was checked above.`, `unsafe { one() }`]), []);
+  assert.deepEqual(R.rustUnsafe([`unsafe { std::env::set_var("A", "b") };`]), []);
+  assert.deepEqual(R.rustUnsafe([`unsafe impl Send for Handle {}`]), [1]);
+  // Cargo.toml
+  assert.equal(on(R.cargoAnyVersion, `[dependencies]\nserde = "1"\nopenssl-sys = "*"\nrand = { version = "*" }\n[package]\nversion = "*"`), 2);
+  assert.equal(status(R.cargoGitSource, `[dependencies]\nfoo = { git = "https://github.com/a/foo", branch = "main" }`), "partial");
+  assert.equal(on(R.cargoGitSource, `[dependencies]\nfoo = { git = "https://github.com/a/foo", rev = "0a1b2c3" }`), 0);
+  assert.equal(on(R.cargoGitSource, `[dependencies.foo]\ngit = "https://github.com/a/foo"\nrev = "0a1b2c3"`), 0);
+  assert.equal(status(R.cargoGitSource, `[dependencies]\nfoo = { git = "http://example.org/foo" }`), "gap");
+  // Test code inside a source file.
+  const marks = R.rustTestLines([`fn live() {}`, `#[cfg(test)]`, `mod tests {`, `  #[test]`, `  fn t() { let s = "}"; }`, `}`, `fn also_live() {}`, `#[cfg(test)]`, `mod more;`, `fn third() {}`]);
+  assert.deepEqual(marks, [false, true, true, true, true, true, false, true, true, false]);
+});
+
+test("Rust: a scan reads .rs and Cargo.toml, skips unit tests and target/, and keeps other languages' checks as they were", async () => {
+  const { mkdtemp, mkdir, writeFile } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const dir = await mkdtemp(join(tmpdir(), "ls-"));
+  await mkdir(join(dir, "src")); await mkdir(join(dir, "target", "debug"), { recursive: true });
+  await writeFile(join(dir, "Cargo.toml"), `[package]\nname = "demo"\n[dependencies]\nsqlx = "*"\nfoo = { git = "https://github.com/a/foo" }\n`);
+  await writeFile(join(dir, "pyproject.toml"), `[project]\nname = "demo"\n`);
+  const key = "sk_live_" + "51Nabcdefghijklmnopqrstuvwxyz0123456789ABCD";
+  await writeFile(join(dir, "src", "main.rs"), [
+    `const STRIPE: &str = "${key}";`,
+    `async fn user(Path(id): Path<String>, pool: &Pool) {`,
+    `    let q = format!("SELECT * FROM users WHERE id = '{}'", id);`,
+    `    let c = reqwest::Client::builder().danger_accept_invalid_certs(true).build();`,
+    `}`,
+    `#[cfg(test)]`,
+    `mod tests {`,
+    `    fn t() { let c = reqwest::Client::builder().danger_accept_invalid_certs(true).build(); }`,
+    `}`, ""].join("\n"));
+  await writeFile(join(dir, "target", "debug", "gen.rs"), `fn g() { let c = b.danger_accept_invalid_certs(true); }\n`);
+  const r = await scan(dir);
+  const got = r.findings.map((f) => `${f.ruleId}@${f.file}:${f.line}:${f.status}`);
+  for (const want of ["secret.in-source@src/main.rs:1:gap", "sql.string-built@src/main.rs:3:gap", "transport.tls-verify-off@src/main.rs:4:gap", "deps.unpinned-version@Cargo.toml:4:gap", "deps.unsafe-source@Cargo.toml:5:partial"])
+    assert.ok(got.includes(want), `${want} missing from ${got.join(", ")}`);
+  assert.ok(!got.some((g) => g.includes("main.rs:8") || g.includes("target/")), got.join(", "));
+  assert.equal(r.thinCoverage, undefined);
+  // The request argument reaching SQL is shown without --all, like the same finding in JavaScript.
+  assert.ok((await coreScan(dir)).findings.some((f) => f.ruleId === "sql.string-built"));
+});
+
+test("a project mostly in a language with secret checks only says so, in the notes and the next steps", async () => {
+  const { mkdtemp, writeFile } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { nextSteps } = await import("../src/index.js");
+  const dir = await mkdtemp(join(tmpdir(), "ls-"));
+  for (const f of ["a.go", "b.go", "c.go"]) await writeFile(join(dir, f), "package main\n");
+  await writeFile(join(dir, "tool.js"), "const a = 1;\n");
+  const r = await coreScan(dir);
+  assert.equal(r.thinCoverage, "Go");
+  assert.ok(r.notCovered?.some((l) => l.includes("Most of the code here is Go (3 files)")));
+  assert.ok(nextSteps(r).some((l) => l.includes("Treat the Go code as not checked")));
+  assert.ok(!nextSteps(await coreScan(clean)).some((l) => l.includes("not checked")));
 });

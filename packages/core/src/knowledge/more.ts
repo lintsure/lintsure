@@ -62,9 +62,9 @@ export const cweTop25: FrameworkKnowledge = {
     { ref: "CWE-200", title: "Exposure of sensitive information", inCode: "partly", rules: ["pii.logged", "pii.in-url", "log.secret", "error.stack-to-client", "build.sourcemaps-public", "secret.public-env", "release.env-not-ignored"], plain: "Personal data, secrets and internals don't leak into logs, URLs, errors or the browser." },
     { ref: "CWE-770", title: "Resources without limits", inCode: "partly", rules: ["llm.no-output-limit"], plain: "Expensive work, including AI calls, has limits.", evidence: "Rate limits and quotas." },
     { ref: "CWE-306", title: "Missing authentication for a critical function", inCode: "no", plain: "Every sensitive endpoint requires a signed-in user. Needs a route-by-route review.", evidence: "A list of endpoints and their authentication." },
-    { ref: "CWE-787, 416, 125, 120, 476, 121, 122", title: "Memory safety", inCode: "no", plain: "Buffer and pointer errors in C and C++. Lintsure doesn't check these languages; use a memory-safe language or a dedicated tool.", evidence: "Results from a C/C++ analyser or fuzzing." },
+    { ref: "CWE-787, 416, 125, 120, 476, 121, 122", title: "Memory safety", inCode: "partly", rules: ["rust.unsafe-unexplained"], plain: "Buffer and pointer errors. In Rust, Lintsure points at unsafe blocks with no safety note, where the compiler's checks are switched off. C and C++ are not checked; use a dedicated tool there.", evidence: "Results from Miri, a C/C++ analyser or fuzzing." },
   ],
-  watchOut: ["The list ranks weaknesses by data from published vulnerabilities; it changes a little each year.", "Seven of the 25 are memory-safety weaknesses that don't apply to JavaScript, TypeScript or Python code."],
+  watchOut: ["The list ranks weaknesses by data from published vulnerabilities; it changes a little each year.", "Seven of the 25 are memory-safety weaknesses that don't apply to JavaScript, TypeScript or Python code. In Rust they can only come back inside unsafe blocks."],
   checkedOn: "2026-12-06",
 };
 

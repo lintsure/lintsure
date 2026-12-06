@@ -9,6 +9,7 @@ import { craForExisting, craRules } from "./cra.js";
 import { standardsForExisting, standardsRules } from "./standards.js";
 import { apiForExisting, apiRules } from "./api.js";
 import { agenticForExisting } from "./agentic.js";
+import { RUST_AS_IS, rustRules, rustVariants } from "./rust.js";
 
 const CODE = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py"];
 // Beta: mapped by us from our own reading of the public texts.
@@ -442,6 +443,14 @@ for (const r of rules) r.controls.push(...(standardsForExisting[r.id] ?? []));
 // OWASP API Security Top 10: one rule of its own, then tags on the rules above.
 rules.push(...apiRules);
 for (const r of rules) r.controls.push(...(apiForExisting[r.id] ?? []), ...(agenticForExisting[r.id] ?? []));
+
+// Rust: the same rule ids, with a check written for Rust swapped in on .rs files and Cargo.toml.
+for (const r of rules) {
+  const v = rustVariants[r.id];
+  if (v) { r.variants = { ...r.variants, ...v }; r.extensions = [...new Set([...r.extensions, ...Object.keys(v).map((k) => (k === "Cargo.toml" ? ".toml" : k))])]; }
+  if (RUST_AS_IS.includes(r.id)) r.extensions = [...r.extensions, ".rs"];
+}
+rules.push(...rustRules);
 
 // Measured on 270 findings reviewed one by one from 139 public repositories (0.3.9). These rules were real in fewer than
 // half of their sampled findings, so they are held back unless --all (show: all) is set, and the report says how many.
