@@ -1444,6 +1444,13 @@ test("Rust: each check fires on the bad form and stays quiet on the safe one", a
   assert.deepEqual(R.rustUnsafe([`// SAFETY: len was checked above.`, `unsafe { one() }`]), []);
   assert.deepEqual(R.rustUnsafe([`unsafe { std::env::set_var("A", "b") };`]), []);
   assert.deepEqual(R.rustUnsafe([`unsafe impl Send for Handle {}`]), [1]);
+  // The note can be the block's first line, or a plain comment above the attribute. A doc comment is not a note.
+  assert.deepEqual(R.rustUnsafe(['#[expect(unsafe_code)]', 'unsafe {', '    // SAFETY: the wrapper is repr(transparent).', '    cast(p)', '}']), []);
+  assert.deepEqual(R.rustUnsafe(['// Send here depends on the items alone.', '#[expect(unsafe_code)]', 'unsafe impl<T: Send> Send for Table<T> {}']), []);
+  assert.deepEqual(R.rustUnsafe(['/// A table of rows.', 'unsafe impl<T: Send> Send for Table<T> {}']), [2]);
+  assert.deepEqual(R.rustUnsafe(['#[expect(unsafe_code)]', 'let id = unsafe { libc::getpid() };']), [2]);
+  // A parser's tokens are words of source text.
+  assert.equal(on(R.rustLogSecret, 'for token in file.tokens() {\n    println!("{token:?}");\n}'), 0);
   // Cargo.toml
   assert.equal(on(R.cargoAnyVersion, `[dependencies]\nserde = "1"\nopenssl-sys = "*"\nrand = { version = "*" }\n[package]\nversion = "*"`), 2);
   assert.equal(status(R.cargoGitSource, `[dependencies]\nfoo = { git = "https://github.com/a/foo", branch = "main" }`), "partial");
@@ -1518,4 +1525,15 @@ test("Rust: unsafe with no note in more than five files becomes one finding that
   assert.equal(six.length, 1);
   assert.match(six[0].title, /^6 files /);
   assert.ok(six[0].note.includes("m0.rs") && six[0].note.includes("m5.rs"));
+});
+
+test("a line another CI linter was told to skip counts as reviewed", async () => {
+  const { mkdtemp, mkdir, writeFile, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const dir = await mkdtemp(join(tmpdir(), "ls-ziz-"));
+  try {
+    await mkdir(join(dir, ".github", "workflows"), { recursive: true });
+    await writeFile(join(dir, ".github", "workflows", "ci.yml"), ["on: push", "jobs:", "  a:", "    uses: acme/tools/.github/workflows/report.yml@main # zizmor: ignore[unpinned-uses]", "  b:", "    uses: acme/tools/.github/workflows/report.yml@main", ""].join("\n"));
+    assert.deepEqual((await scan(dir)).findings.filter((f) => f.ruleId === "ci.action-unpinned").map((f) => f.line), [6]);
+  } finally { await rm(dir, { recursive: true }); }
 });

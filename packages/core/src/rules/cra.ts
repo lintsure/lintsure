@@ -47,7 +47,7 @@ const FIXES = P2("2", "Vulnerabilities fixed without delay");
 
 // Security scanners people wire into CI. A scan whose failure is thrown away gates nothing.
 // A scanner's name inside a path (/opt/hostedtoolcache/CodeQL) is not a scan.
-const SCANNER = /(?<![\/.\w-])(trivy|semgrep|gitleaks|trufflehog|snyk|grype|checkov|tfsec|bandit|osv-scanner|pip-audit|codeql|dependency-check|zap-baseline|(npm|yarn|pnpm)\s+audit|safety\s+check)\b/i;
+const SCANNER = /(?<![\/.\w-])(trivy|semgrep|gitleaks|trufflehog|snyk|grype|checkov|tfsec|bandit|osv-scanner|pip-audit|codeql|dependency-check|zap-baseline|(npm|yarn|pnpm)\s+audit|cargo[\s-]+(audit|deny)|safety\s+check)\b/i;
 const CI_FILES = /(^|\/)(\.github\/workflows\/|\.gitlab-ci|\.circleci\/|azure-pipelines|bitbucket-pipelines|\.buildkite\/)/;
 /** CI lines where a security scan can't fail the build: `|| true`, a soft-fail flag, or continue-on-error on the scan's step. Pure. */
 export function scanCannotFail(lines: string[]): number[] {

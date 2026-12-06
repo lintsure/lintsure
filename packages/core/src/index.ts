@@ -282,7 +282,7 @@ const TOOLING_RULES = new Set(["agent.config-runs-remote-code", "agent.instructi
 // Lines a person already reviewed. lintsure-ignore and the secret allowlist pragma count only in a comment and apply
 // to every rule. Other linters' markers (noqa, nosec, NOSONAR) don't hide secrets: `# noqa: E501` is about line length.
 const REVIEWED = /(#|\/\/|\/\*|--)\s*(lintsure-ignore|pragma:\s*allowlist secret)\b/;
-const OTHER_LINTER = /#\s*(noqa|nosec|nosemgrep|NOSONAR)\b|\/\/\s*(NOSONAR|nosemgrep)\b/i;
+const OTHER_LINTER = /#\s*(noqa|nosec|nosemgrep|NOSONAR|zizmor:\s*ignore)\b|\/\/\s*(NOSONAR|nosemgrep)\b/i;
 // Also hand-typed fake keys: alphabet or number runs, words where random text should be, a whole key block on one line.
 const PLACEHOLDER =/test|fake|dummy|example|sample|placeholder|sanitized|mock|xxx|changeme|localhost|["'](password|pass|secret|elastic|admin)["']|abcdef|123456|\b(xox[baprs]|gh[pousr])[-_][a-z]+(-[a-z]+)*\b|PRIVATE KEY-----.*-----END/i;
 /** The JSON object key that opens the block a line sits in, e.g. "peerDependencies". Pure. */

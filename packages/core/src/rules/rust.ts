@@ -168,7 +168,7 @@ const SECRET_NAME = /\b(secret|authorization|api_?key|bearer|access_token|refres
 /** A secret, token or password among the values of a print or log macro. Whether it is set, or how long it is, is
  *  safe to log. In a lexer or a model client "token" means a word, so there only the other names count. Pure. */
 export function rustLogSecret(lines: string[]): Hit[] {
-  const wordTokens = /\b(Token(Kind|Type|Stream|Tree)?|Lexer|Tokenizer|tokenize|max_tokens|num_tokens|token_count|input_tokens|output_tokens)\b/.test(lines.join("\n"));
+  const wordTokens = /\b(Token(Kind|Type|Stream|Tree)?|Lexer|Tokenizer|tokenize|max_tokens|num_tokens|token_count|input_tokens|output_tokens)\b|\.tokens\(\)/.test(lines.join("\n"));
   return lines.flatMap((l, i): Hit[] => {
     const m = LOG_MACRO.exec(l);
     if (!m || /\$\w+|\$\(/.test(l)) return []; // a macro definition passes its arguments on, whatever they are named
@@ -190,6 +190,11 @@ export function rustUnsafe(lines: string[]): Hit[] {
     // Setting an environment variable is unsafe since the 2024 edition because of threads, not memory.
     if (/\benv::(set_var|remove_var)\b|\bdotenv\w*\b/.test(lines.slice(i, i + 3).join(" "))) continue;
     if (/safety|sound|invariant/i.test(lines.slice(Math.max(0, i - 6), i + 1).filter((x) => /\/\/|\/\*|^\s*\*/.test(x)).join(" "))) continue;
+    // The note may also be the block's first lines, or a plain comment right above it (past any attribute) that
+    // gives the reason without the word. A doc comment describes the item, so it does not count.
+    if (/safety|sound|invariant/i.test(lines.slice(i + 1, i + 3).filter((x) => /^\s*\/\//.test(x)).join(" "))) continue;
+    let j = i - 1; while (j >= 0 && /^\s*#!?\[/.test(lines[j])) j--;
+    if (j >= 0 && /^\s*\/\/(?!\/)/.test(lines[j])) continue;
     return [i + 1];
   }
   return [];
