@@ -67,12 +67,14 @@ docker run --rm -v "$PWD:/work" -w /work node:22-slim npx -y lintsure scan
 
 The report (`lintsure-report.md`) is written into the mounted folder. Add `--fail-on gap` to fail a CI job on clear problems.
 
-To run the MCP server in a container, for directories and tools that start servers that way, build the image in this repo. It serves over stdio and reads the code mounted at `/workspace`:
+Where `npx` is not allowed, use the Lintsure image. It holds the CLI and the MCP server and reads the code mounted at `/workspace`. The first line runs a scan, the second starts the MCP server over stdio for an agent:
 
 ```bash
-docker build -t lintsure-mcp https://github.com/lintsure/lintsure.git
-docker run -i --rm -v "$PWD:/workspace:ro" lintsure-mcp
+docker run --rm -v "$PWD:/workspace" --entrypoint lintsure ghcr.io/lintsure/lintsure scan
+docker run -i --rm -v "$PWD:/workspace:ro" ghcr.io/lintsure/lintsure
 ```
+
+Pin a release with a tag such as `ghcr.io/lintsure/lintsure:0.3.20`. To build the image yourself: `docker build -t lintsure https://github.com/lintsure/lintsure.git`.
 
 > **Important: Lintsure is a readiness tool, not an audit, a certification or legal advice.**
 > Its rules reflect our reading of the publicly available text of each framework, and they check **code only**. Work outside code, such as policies, training, contracts and evidence, still has to be done. Have a qualified person review the results before any audit, certification or decision. See [DISCLAIMER.md](DISCLAIMER.md).
@@ -81,8 +83,8 @@ docker run -i --rm -v "$PWD:/workspace:ro" lintsure-mcp
 
 Lintsure sits between your AI coding agent and your codebase. It does three things:
 
-1. **Checks the code your agent writes.** 116 rules look for problems that AI-written code often has: secrets committed to source, databases without row level security, personal data written to logs, AI output used without a human check, agent configs that run remote code, and more. It reads JavaScript, TypeScript and Python, plus config and secret checks for every file.
-2. **Maps each finding to the standards you connect.** Eight frameworks are built in: OWASP Top 10, the OWASP API Security Top 10, OWASP LLM Top 10, the OWASP Agentic Skills Top 10, CWE Top 25, GDPR, the EU AI Act and the EU Cyber Resilience Act. You pick which ones apply in `lintsure.config.yaml`.
+1. **Checks the code your agent writes.** 119 rules look for problems that AI-written code often has: secrets committed to source, databases without row level security, personal data written to logs, AI output used without a human check, agent configs that run remote code, and more. It reads JavaScript, TypeScript and Python, plus config and secret checks for every file.
+2. **Maps each finding to the standards you connect.** Nine frameworks are built in: OWASP Top 10, the OWASP Top 10 for Agentic Applications, the OWASP API Security Top 10, OWASP LLM Top 10, the OWASP Agentic Skills Top 10, CWE Top 25, GDPR, the EU AI Act and the EU Cyber Resilience Act. You pick which ones apply in `lintsure.config.yaml`.
 3. **Keeps your agent on your rules.** The MCP server lets the agent ask which checks apply before it writes code (`plan_checks`) and scan its own work before it says it's done. The [Claude Code plugin](https://github.com/lintsure/plugin) adds Drift Guard, which holds the agent to the rules you write in `.lintsure/rules.yml`.
 
 Every finding shows:
@@ -109,6 +111,39 @@ There are five ways to use Lintsure. They all run the same engine, on your machi
 | **GitHub Action** | `uses: lintsure/action@v1` | The same check on every pull request, with findings on the changed lines. The code lives in [lintsure/action](https://github.com/lintsure/action). |
 
 The MCP server gives the agent a tool it can choose to use. The plugin is what makes checking happen every time.
+
+### Set up once, then it stays on
+
+You don't switch Lintsure on for each session. Every setup command writes files that stay in place:
+
+| What you set up | When it runs after that | What makes it stop |
+|---|---|---|
+| **Plugin** (`lintsure plugin`) | By itself, on every edit and command, in every session | `lintsure plugin --undo`, or turning the plugin off in your agent |
+| **MCP server** (`lintsure setup`) | Starts with every session. The agent decides when to call it | `lintsure setup --undo` |
+| **Skills** (`lintsure skills`) | The agent loads them when a task fits. They are instructions, so the agent can skip them | `lintsure skills --undo` |
+| **Commit check** (`lintsure hook`) | On every `git commit` in this copy of the repository. A fresh clone needs it again | `lintsure hook --undo` |
+| **GitHub Action** | On every pull request | Removing the workflow file |
+| **CLI** (`lintsure scan`) | Only when you run it | |
+
+Three things to know:
+
+- The MCP entry names the version you installed. After you update Lintsure, run `lintsure setup` again so the agent gets the new rules. A scan tells you when the entry is behind.
+- Some agents ask you to approve a new MCP server or plugin the first time they see it. That approval is one time too.
+- `lintsure status` shows what is in place for this project.
+
+### Rules per project and per agent
+
+Your own rules live in `.lintsure/rules.yml` inside the project, so each project keeps its own. When several agents work on one project, a rule holds for all of them unless it names some:
+
+```yaml
+rules:
+  - note: "Use our logger, never console.log."
+  - protect: "db/migrations/**"
+    say: "Ask before changing a migration."
+    agents: "codex, gemini"
+```
+
+The guards hold each agent to its own rules. The rules skill also writes them into the file each agent reads: `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, the Copilot instructions and the Grok Build rules file. For Claude Code and Copilot, a rule tied to files becomes a path-scoped file that loads only when a matching file is touched.
 
 Some agents commit and push for you without running git hooks. A check that must never be skipped belongs in CI, which is what the Action is for.
 
@@ -160,7 +195,7 @@ Run it on every pull request with **[lintsure/action](https://github.com/lintsur
 
 | Path | What |
 |---|---|
-| `packages/core` | Finding schema, 116 rules, framework knowledge, scan, config reader, report writer, policy fingerprint, pack loader, safety wording |
+| `packages/core` | Finding schema, 119 rules, framework knowledge, scan, config reader, report writer, policy fingerprint, pack loader, safety wording |
 | `packages/cli` | The `lintsure` command: `scan`, `baseline`, `init`, `info`, `setup`, `status`, `export` |
 | `packages/mcp` | MCP server: `scan`, `plan_checks`, `classify`, `explain_framework`, `explain_rule` |
 | `fixtures/` | Planted problems, near misses and a config example used by the tests |

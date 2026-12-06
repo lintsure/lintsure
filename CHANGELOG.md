@@ -2,6 +2,32 @@
 
 All notable changes to Lintsure. Also on the website: [lintsure.com/changelog](https://lintsure.com/changelog).
 
+## Unreleased
+
+### New
+- **A Docker image for places where `npx` is not allowed**: `ghcr.io/lintsure/lintsure`, published with each release. It holds the CLI and the MCP server. The image build is also fixed, it had stopped working when the build started writing the docs.
+- **A scan reports skill files that changed after you reviewed them** (`skill.changed-since-recorded`). Run `lintsure skills --record` once you have read your project's skills. It saves a fingerprint of every skill file, the instructions and the helper scripts beside them, in `.lintsure/skills.json`. From then on a scan reports any skill file that differs from that record or was added after it. Without the record the check does nothing.
+- Installing Lintsure's own skills keeps their entries in the record current and leaves every other entry alone.
+- It is Partial. Lintsure sees that a file differs, not who changed it, and the record is a file an agent could edit too, so commit it and review changes to it.
+- **Two more checks on MCP config files.** A token sent to a server over plain HTTP is a Gap (`mcp.config-token-over-http`). A server on the old SSE transport is Partial (`mcp.config-legacy-sse`). 119 rules in all.
+- **The MCP tools are CLI commands too.** `lintsure explain <rule or framework>`, `lintsure plan "<feature>"` and `lintsure classify` print the same text the MCP server gives, for an agent that has a terminal and no MCP.
+- **The rules skill suggests protecting the skill record.** When `.lintsure/skills.json` exists, it joins the files an agent may not change unless you ask. The guard watches edits, so still review changes to that file in the diff.
+- **A ninth framework: the OWASP Top 10 for Agentic Applications 2026** (`owasp-agentic`). No new checks. The checks on agent config files, skills, MCP servers and LLM calls now also name the entry they help with, from ASI01 to ASI09. ASI10 is outside what code shows.
+- `lintsure classify` takes plain answers, `lintsure classify euUsers=yes usesAI=no`, which work in every shell. It is in the menu too.
+- The help text now lists `--version`, the exit codes and the environment variables, and says that setup is done once.
+- **A scan says when your agent is behind.** Setup pins the MCP server to the version you installed. After an update, `lintsure scan` names the agents whose entry is older and gives the command that updates it.
+- **Project rules reach Gemini CLI.** The rules skill writes your rules into `GEMINI.md` when the project has one, next to `AGENTS.md`, the Copilot file, `CLAUDE.md` and the Grok Build rules file.
+- **Rules for named agents.** Add `agents: "codex, gemini"` to a rule in `.lintsure/rules.yml` and only those agents are held to it, by the guards and in the files the rules skill writes. Without it a rule is for every agent.
+- **Path-scoped rule files.** For Claude Code and Copilot, a rule tied to files is written to `.claude/rules/` or `.github/instructions/`, so the agent loads it only for matching files.
+- The scan hint about an older MCP entry also reads the entries made for every project.
+
+### Checked
+- Every framework was read against its source again on 2026-12-06. The EU AI Act timeline gains the 2030 date for public authorities, and the GDPR page says a change proposal is still being negotiated. The other lists are the current editions.
+
+### Safer
+- **Your API key never follows a redirect.** `scan --send` refuses a redirect, so the key can't be handed to another address.
+- **File names and code lines are shown safely.** Control characters in text from the scanned project are printed as `\u001b` and the like, so a crafted file name can't recolour the terminal or fake a line of output. The GitHub annotation line escapes commas, colons and line breaks in file names.
+
 ## 0.3.19 · 2026-12-05 · Grok Build in place of Cursor
 
 ### Changed

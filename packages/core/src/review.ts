@@ -5,12 +5,24 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Acceptance, Finding, Report } from "./types.js";
+import { AGENT_DIRS } from "./rules/owasp.js";
 
 export const BASELINE_FILE = ".lintsure/baseline.json";
 export const ACCEPTED_FILE = ".lintsure/accepted.yaml";
 // Findings a reviewer read against the code and found real. Same list form as accepted.yaml, so a verdict is not lost
 // when the conversation that reached it ends.
 export const CONFIRMED_FILE = ".lintsure/confirmed.yaml";
+// Fingerprints of the project's skill files as a person last reviewed them, written by `lintsure skills --record`.
+// A scan then reports any skill file that differs from it. No record, no check.
+export const SKILLS_RECORD = ".lintsure/skills.json";
+/** Every file inside an agent's skills folder: the instructions and the helper scripts beside them. */
+export const SKILL_TREE = new RegExp(String.raw`(^|\/)${AGENT_DIRS}\/skills\/.+`, "i");
+/** Line endings are evened out first, so a checkout on Windows gives the same fingerprint. */
+export const skillHash = (text: string) => createHash("sha256").update(text.replace(/\r\n/g, "\n")).digest("hex");
+/** The record's path-to-fingerprint map, or null when the file is missing or not ours. */
+export function parseSkillRecord(text: string | null): Record<string, string> | null {
+  try { const f = JSON.parse(text ?? "").files; return f && typeof f === "object" && !Array.isArray(f) ? f : null; } catch { return null; }
+}
 
 /** A short one-way hash of the rule, file and the flagged line with spacing normalised. Moving the line keeps it; editing it changes it. */
 export function fingerprint(ruleId: string, file: string, lineText: string): string {

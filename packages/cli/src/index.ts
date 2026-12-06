@@ -8,13 +8,13 @@ import { homedir } from "node:os";
 import { access, copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
-import { AGENTS, CONNECT_NOTE, MANUAL, callingAgent, detected, status, pick, plan, setup, undo } from "./agents.js";
+import { AGENTS, CONNECT_NOTE, MANUAL, callingAgent, detected, status, pick, plan, setup, undo, staleMcp } from "./agents.js";
 import { parseActivity, toOtlp } from "./otel.js";
 import { sendRun } from "./send.js";
-import { ALL_FRAMEWORKS, BASELINE_FILE, DISCLAIMER, RULES_VERSION, classify, isHygiene, isNonShipping, isOpen, nextSteps, readConfig, scan, toAssessmentHtml, toBaseline, toMarkdown, toSarif, type FrameworkId } from "@lintsure/core";
+import { ALL_FRAMEWORKS, BASELINE_FILE, DISCLAIMER, QUESTIONS, RULES_VERSION, classify, classifyAnswer, explainFramework, explainRule, getKnowledge, planAnswer, rules, isHygiene, isNonShipping, isOpen, nextSteps, readConfig, scan, toAssessmentHtml, toBaseline, toMarkdown, toSarif, type FrameworkId } from "@lintsure/core";
 
-import { choose, chooseMany } from "./menu.js";
-import { installSkills, removeSkills, skillFolders, skills } from "./skills.js";
+import { choose, chooseMany, vis } from "./menu.js";
+import { installSkills, recordSkills, removeSkills, skillFolders, skills } from "./skills.js";
 import { advisories, pinned } from "./deps.js";
 import { GUARD_AGENTS, PLUGIN_TAG, claudeCli, installGuards, pluginHome, planGuards, removeGuards } from "./plugin.js";
 
@@ -110,6 +110,7 @@ const START: { label: string; run: string[] | null; show?: string; badge?: boole
   { label: "Connect your coding agent", run: ["setup"] },
   { label: "Give your agent skills", run: ["skills"] },
   { label: "Add the Lintsure plugin", run: ["plugin"] },
+  { label: "Which standards apply to me?", run: ["classify"] },
   { label: "Is everything set up?", run: ["status"] },
   { label: "Every command and option", run: ["--help"] },
   { label: "Quit", run: null },
@@ -141,7 +142,7 @@ async function offer(rows: { text: string; run: string[] | (() => Promise<void>)
     return main(run);
   }
 }
-const COMMANDS = ["scan", "baseline", "init", "info", "setup", "skills", "plugin", "hook", "fix", "deps", "history", "status", "export"];
+const COMMANDS = ["scan", "baseline", "init", "info", "setup", "skills", "plugin", "hook", "fix", "deps", "history", "status", "export", "explain", "classify", "plan"];
 /** The command someone most likely meant: the same word without dashes, or one within two typing slips. Pure. */
 function nearest(word: string): string | undefined {
   const slips = (a: string, b: string) => { let row = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -164,7 +165,8 @@ lintsure setup [path]    Add the Lintsure MCP server to this project's agent con
 lintsure skills [path]   Add Lintsure's skills to this project: short instruction files that
                          tell your agent when to check code and how to handle findings
                          (at a terminal you pick which; --yes adds all; --only a,b;
-                         --undo takes them out)
+                         --undo takes them out; --record saves a fingerprint of every
+                         skill file, so a scan reports one that changes later)
 lintsure fix [path] [F-001 ...]  Apply the change for findings whose rule knows the exact one
                          (shows it first; --all includes held-back findings; --yes writes it,
                          backs the file up, scans again,
@@ -173,6 +175,10 @@ lintsure fix [path] [F-001 ...]  Apply the change for findings whose rule knows 
 lintsure deps [path]     Look up the project's pinned packages for known vulnerabilities.
                          The only command that uses the network: it says what it will send
                          (package names and versions, never code) and sends it with --yes
+lintsure explain <id>     A rule or a framework in plain words, for example: lintsure explain pii.logged
+lintsure plan "<feature>" The checks a feature is likely to meet, before you write it
+lintsure classify [answers]  Which frameworks may apply. Alone, it lists the questions.
+                         Answer like this: lintsure classify euUsers=yes usesAI=no
 lintsure history [path]  List the records saved with scan --save-record, oldest first
 lintsure hook [path]     Check the lines you commit: adds a git pre-commit hook that runs
                          lintsure scan --staged --fail-on gap (shows it first; --yes writes it;
@@ -211,6 +217,19 @@ scan options:
   --save-record       Also save this run's readiness check record to
                       .lintsure/records/<id>.json, building a dated history (no code inside)
 
+every command:
+  --help              This text
+  --version, -v       The installed version
+  Exit codes          0 done. 1 --fail-on found something, or a step failed. 2 the command
+                      or one of its options was wrong
+  NO_COLOR=1          Turns colour off
+  LINTSURE_API_KEY, LINTSURE_URL   Read only by scan --send
+
+set up once:
+  setup, skills, plugin and hook each write files that stay. You don't turn Lintsure on
+  again for a new session. Run lintsure status to see what is in place, and run
+  lintsure setup again after you update Lintsure, so your agent gets the new rules.
+
 baseline:
   Saves the current open findings to .lintsure/baseline.json in the scanned folder.
   Later scans show what is new, fixed or unchanged. The file holds rule ids, file
@@ -238,7 +257,7 @@ export function parseDiff(text: string): Record<string, number[]> {
   return out;
 }
 
-const FRAMEWORK_NAMES: Record<string, string> = { "owasp-top10": "OWASP Top 10", "cwe-top25": "CWE Top 25", gdpr: "GDPR", "eu-ai-act": "EU AI Act", "owasp-llm": "OWASP Top 10 for LLM apps", "owasp-ast": "OWASP Agentic Skills Top 10", "owasp-api": "OWASP API Security Top 10", cra: "EU Cyber Resilience Act" };
+const FRAMEWORK_NAMES: Record<string, string> = { "owasp-agentic": "OWASP Top 10 for Agentic Applications", "owasp-top10": "OWASP Top 10", "cwe-top25": "CWE Top 25", gdpr: "GDPR", "eu-ai-act": "EU AI Act", "owasp-llm": "OWASP Top 10 for LLM apps", "owasp-ast": "OWASP Agentic Skills Top 10", "owasp-api": "OWASP API Security Top 10", cra: "EU Cyber Resilience Act" };
 
 /** First-run setup: three questions, saved once, never asked in CI. */
 async function init(path: string): Promise<number> {
@@ -251,7 +270,7 @@ async function init(path: string): Promise<number> {
     for (;;) { const a = Number((await rl.question("> ")).trim() || "1"); if (a >= 1 && a <= options.length) return a; console.log(`Type a number from 1 to ${options.length}.`); }
   };
   console.log("Lintsure setup: 3 questions. Press Enter for the first answer.");
-  const what = await pick("1. What should Lintsure check?", ["Security only (OWASP Top 10, CWE Top 25)", "Security and privacy (adds GDPR)", "Everything (all eight frameworks)", "Let me pick"]);
+  const what = await pick("1. What should Lintsure check?", ["Security only (OWASP Top 10, CWE Top 25)", "Security and privacy (adds GDPR)", "Everything (all nine frameworks)", "Let me pick"]);
   let chosen: string[] = what === 1 ? ["owasp-top10", "cwe-top25"] : what === 2 ? ["owasp-top10", "cwe-top25", "gdpr"] : [...ALL_FRAMEWORKS];
   if (what === 4) {
     console.log("\nType the numbers you want, separated by commas, or press Enter for all:");
@@ -356,7 +375,7 @@ async function main(argv: string[]): Promise<number> {
     const exact = wanted.filter((f) => f.patch), rest = wanted.length - exact.length;
     for (const f of wanted.filter((x) => !x.patch && ids.includes(x.id))) console.log(`${f.id} has no exact change: its fix needs judgement. The proposal is in the report, or hand it to your coding agent.`);
     if (!exact.length) { console.log(`No finding here has an exact change Lintsure can apply.${rest ? ` ${rest} need a person or a coding agent: lintsure scan` : ""}`); return 0; }
-    for (const f of exact) console.log(`${f.id}  ${f.title}\n    ${f.file}:${f.patch!.line}\n${f.patch!.old != null ? `    - ${f.patch!.old.trim()}\n` : ""}${f.patch!.text.replace(/\n$/, "").split("\n").map((t) => `    + ${t.trim()}`).join("\n")}\n`);
+    for (const f of exact) console.log(`${f.id}  ${f.title}\n    ${vis(f.file)}:${f.patch!.line}\n${f.patch!.old != null ? `    - ${vis(f.patch!.old.trim())}\n` : ""}${f.patch!.text.replace(/\n$/, "").split("\n").map((t) => `    + ${vis(t.trim())}`).join("\n")}\n`);
     if (!raw.includes("--yes")) {
       console.log(`Nothing changed yet. To apply ${exact.length === 1 ? "it" : `these ${exact.length}`}, run: lintsure fix${ids.length ? " " + ids.join(" ") : ""}${raw.includes("--all") ? " --all" : ""} --yes\nEach file is backed up first (<file>.lintsure-backup).${rest ? `\n${rest} other finding${rest === 1 ? " needs" : "s need"} a person or a coding agent.` : ""}`);
       if (viaMenu && process.stdin.isTTY && process.stdout.isTTY) { console.log(""); const ran = await offer([{ text: `${"Apply these changes".padEnd(54)}lintsure fix --yes`, run: ["fix", ...raw, "--yes"] }], !process.env.NO_COLOR && process.env.TERM !== "dumb"); if (ran !== undefined) return ran; }
@@ -496,8 +515,13 @@ async function main(argv: string[]): Promise<number> {
   }
   if (cmd === "skills") {
     const root = resolve(raw.find((a, i) => !a.startsWith("--") && raw[i - 1] !== "--only") ?? ".");
-    const bad = raw.find((a) => a.startsWith("--") && !["--yes", "--undo", "--only", "--here"].includes(a));
-    if (bad) { console.error(`Unknown option: ${bad}. Use --yes, --only <names>, --here or --undo.`); return 2; }
+    const bad = raw.find((a) => a.startsWith("--") && !["--yes", "--undo", "--only", "--here", "--record"].includes(a));
+    if (bad) { console.error(`Unknown option: ${bad}. Use --yes, --only <names>, --here, --record or --undo.`); return 2; }
+    if (raw.includes("--record")) {
+      const n = await recordSkills(root);
+      console.log(n ? `Recorded ${n} skill file${n === 1 ? "" : "s"} in .lintsure/skills.json. A scan now reports any that change or appear after this. Commit the file so your team shares it.` : "No skill files found in this project, so there is nothing to record yet.");
+      return 0;
+    }
     const lost = wrongPlace("skills", raw, "--only");
     if (lost) { console.error(lost); return 2; }
     if (!existsSync(root)) { console.error(`No folder at ${root}.`); return 2; }
@@ -523,6 +547,7 @@ async function main(argv: string[]): Promise<number> {
     const word = { add: apply ? "added" : "add", update: apply ? "updated, the earlier files kept as .lintsure-backup" : "update (the files there now are kept as backups)", same: "already there" };
     const lines = steps.map((s) => `${apply ? `${tint("32", "✓")} ` : ""}${s.folder}  ${tint("2", word[s.state])}`);
     if (!apply) { step(`Would install ${chosen.length} skill${chosen.length === 1 ? "" : "s"}`, lines); console.log(`Nothing written yet. To apply, run: lintsure skills ${names ? `--only ${names.join(",")} ` : ""}--yes`); return 0; }
+    await recordSkills(root, true);
     step(tint("32", `Done! Installed ${chosen.length} skill${chosen.length === 1 ? "" : "s"}`), lines);
     console.log("Restart the agent so it reads them. Take them out any time with: lintsure skills --undo");
     // Renamed in 0.3.16: an older install still has the folder under its first name.
@@ -604,6 +629,30 @@ async function main(argv: string[]): Promise<number> {
       if (ran !== undefined) return ran;
     }
     return code;
+  }
+  // The MCP server's tools as plain commands, for an agent that has a terminal and no MCP. Same text as the tools.
+  if (cmd === "explain" || cmd === "plan" || cmd === "classify") {
+    const arg = raw.filter((a) => !a.startsWith("--")).join(" ").trim();
+    let text: string;
+    if (cmd === "explain") {
+      const known = getKnowledge(arg as FrameworkId) ? explainFramework(arg) : rules.some((r) => r.id === arg) ? explainRule(arg) : null;
+      if (!known) { console.error(arg ? `No rule or framework named ${arg}. Rule ids look like "pii.logged"; frameworks: ${ALL_FRAMEWORKS.join(", ")}.` : "Use: lintsure explain <rule id or framework>, for example lintsure explain pii.logged"); return 2; }
+      text = known;
+    } else if (cmd === "plan") {
+      if (arg.length < 3) { console.error('Use: lintsure plan "<the feature in plain words>", for example lintsure plan "users upload a profile picture"'); return 2; }
+      text = planAnswer(arg.slice(0, 2000));
+    } else {
+      // Answers as one JSON object, the same names the MCP tool takes. With none, the questions come back.
+      let answers: any = {};
+      // Pairs first: Windows PowerShell strips the double quotes from a JSON argument before it reaches Node.
+      if (arg.startsWith("{")) { try { answers = JSON.parse(arg); } catch { answers = []; } }
+      else for (const pair of arg.split(/[\s,]+/).filter(Boolean)) { const [q, v = ""] = pair.split("="); answers[q] = /^(true|yes)$/i.test(v) ? true : /^(false|no)$/i.test(v) ? false : v; }
+      const bad = Array.isArray(answers) || typeof answers !== "object" || answers === null ? "not an object" : Object.entries(answers).find(([q, v]) => !(q in QUESTIONS) || (q === "decisionArea" ? typeof v !== "string" : typeof v !== "boolean"))?.[0];
+      if (bad) { console.error(`Use: lintsure classify euUsers=yes usesAI=no. Answers are yes or no (decisionArea is a word). One JSON object works too. Problem: ${bad}. Run lintsure classify alone to see the questions.`); return 2; }
+      text = classifyAnswer(answers);
+    }
+    console.log(`${text}\n\n---\n${DISCLAIMER}`);
+    return 0;
   }
   if (cmd === "init" || cmd === "info") return (cmd === "init" ? init : info)(resolve(raw.find((a) => !a.startsWith("--")) ?? "."));
   // The start screen is for a person at a terminal. Piped output and CI logs stay exactly as they were.
@@ -752,7 +801,7 @@ async function main(argv: string[]): Promise<number> {
     console.log(ruled(`${title} (${items.length})`));
     let file = "";
     for (const f of items) {
-      if (f.file !== file) { file = f.file; console.log(`\n  ${paint("38;2;98;137;254", file)}`); }
+      if (f.file !== file) { file = f.file; console.log(`\n  ${paint("38;2;98;137;254", vis(file))}`); }
       const status = f.accepted && !f.accepted.expired ? "accepted" : f.status;
       const badge = status === "gap" ? paint("1;31", "GAP     ") : status === "partial" ? paint("33", "PARTIAL ") : paint("2", "ACCEPTED");
       console.log(`    ${badge} ${paint("2", String(f.line).padStart(5))}  ${f.title}${f.change === "new" ? paint("36", "  (new)") : ""}${f.confirmed ? paint("32", "  (confirmed real)") : ""}`);
@@ -768,7 +817,7 @@ async function main(argv: string[]): Promise<number> {
   const fold = (t: string, pad: string) => t.replace(new RegExp(`(.{1,${width - pad.length - 2}})(\\s+|$)`, "g"), `$1\n${pad}`).trimEnd();
   const reportFile = resolve("lintsure-report.md");
   // A request a person can paste into any coding agent, connected or not: it names the finding and where the proposal is.
-  const request = (fs: typeof open) => `Fix ${fs.length === 1 ? "this Lintsure finding" : "these Lintsure findings, one at a time"}: ${fs.map((f) => `${f.id} "${f.title}" at ${f.file}:${f.line}`).join("; ")}. The proposal for ${fs.length === 1 ? "it" : "each"} is in ${reportFile}. Show me ${fs.length === 1 ? "the" : "each"} change before you apply it, then check the file with Lintsure again.`;
+  const request = (fs: typeof open) => `Fix ${fs.length === 1 ? "this Lintsure finding" : "these Lintsure findings, one at a time"}: ${fs.map((f) => `${f.id} "${f.title}" at ${vis(f.file)}:${f.line}`).join("; ")}. The proposal for ${fs.length === 1 ? "it" : "each"} is in ${reportFile}. Show me ${fs.length === 1 ? "the" : "each"} change before you apply it, then check the file with Lintsure again.`;
   if (pretty) {
     // One line that fits the outcome, so the result is clear before any detail. It reports what the rules found and
     // never calls a project safe: "nothing found" is said in those words.
@@ -784,15 +833,17 @@ async function main(argv: string[]): Promise<number> {
     group("Repo hygiene: housekeeping, not flaws in the code", listed.filter(isHygiene));
     if (first.length) {
       console.log(ruled(`Start here (${first.length} of ${inCode.length})`));
-      first.forEach((f, i) => console.log(`\n  ${i + 1}. ${f.title}\n     ${paint("2", `${f.file}:${f.line}`)}\n     ${paint("36", "Fix:")} ${fold(f.fix, "          ")}`));
+      first.forEach((f, i) => console.log(`\n  ${i + 1}. ${f.title}\n     ${paint("2", `${vis(f.file)}:${f.line}`)}\n     ${paint("36", "Fix:")} ${fold(f.fix, "          ")}`));
       if (inCode.length > first.length) console.log(`\n  ${paint("2", `The fix for every finding is in ${resolve("lintsure-report.md")}`)}`);
     }
     console.log(ruled("What next") + "\n");
-  } else for (const f of listed) console.log(`${f === listed.find(isHygiene) ? "Repo hygiene (housekeeping, not flaws in the code):\n" : ""}${(f.accepted && !f.accepted.expired ? "accepted" : f.status).padEnd(8)} ${f.file}:${f.line}  ${f.title}${f.change === "new" ? "  (new)" : ""}`);
+  } else for (const f of listed) console.log(`${f === listed.find(isHygiene) ? "Repo hygiene (housekeeping, not flaws in the code):\n" : ""}${(f.accepted && !f.accepted.expired ? "accepted" : f.status).padEnd(8)} ${vis(f.file)}:${f.line}  ${f.title}${f.change === "new" ? "  (new)" : ""}`);
   if (rest.includes("--github")) for (const f of open) {
     const msg = `${f.title}. Proposed change, needs your approval: ${f.proposal.what}`.replace(/%/g, "%25").replace(/\r?\n/g, " ");
-    console.log(`::${f.status === "gap" ? "error" : "warning"} file=${f.file},line=${f.line},title=Lintsure ${f.ruleId}::${msg}`);
+    console.log(`::${f.status === "gap" ? "error" : "warning"} file=${f.file.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A").replace(/:/g, "%3A").replace(/,/g, "%2C")},line=${f.line},title=Lintsure ${f.ruleId}::${msg}`);
   }
+  // Setup is done once, so nothing else would tell the user that the agent still starts an older server.
+  if (pretty) { const old = await staleMcp(path); if (old.length) console.log(`Your agent starts an older Lintsure: ${old.join(", ")}. This is ${RULES_VERSION}. Update it with: lintsure setup --yes${old.some((o) => o.includes("every project")) ? " (and lintsure setup --everywhere --yes)" : ""}`); }
   console.log(`Report saved to ${pretty ? resolve("lintsure-report.md") : "lintsure-report.md"}`);
   if (rest.includes("--report")) console.log("Assessment saved to lintsure-assessment.html (open it in a browser to read, print or save as PDF). It is a draft until a qualified person reviews and signs it.");
   console.log("\nNext steps:");
@@ -812,7 +863,7 @@ async function main(argv: string[]): Promise<number> {
   const showFix = async () => {
     const list = [...ranked, ...open.filter(isHygiene)].slice(0, 15);
     console.log(`\nWhich finding?${open.length > list.length ? ` (the first ${list.length} of ${open.length}; the rest are in the report)` : ""}`);
-    const pick = await choose([...list.map((f) => `${f.id}  ${f.title}  ${f.file}:${f.line}`.slice(0, width - 6)), "Back"], HINT, color);
+    const pick = await choose([...list.map((f) => `${f.id}  ${f.title}  ${vis(f.file)}:${f.line}`.slice(0, width - 6)), "Back"], HINT, color);
     if (pick === null || pick >= list.length) return;
     const f = list[pick], row = (name: string, text: string) => console.log(`  ${paint(GOLD, name.padEnd(8))}${fold(text, "          ")}`);
     console.log(ruled(`${f.id}  ${f.title}`) + "\n");

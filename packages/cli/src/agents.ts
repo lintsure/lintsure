@@ -3,6 +3,7 @@
 // downloaded or sent; the agent itself starts the server later with npx.
 import { access, chmod, copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { constants } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { RULES_VERSION, readConfig } from "@lintsure/core";
 import { installSkills, skills } from "./skills.js";
@@ -112,6 +113,21 @@ export async function setup(root: string, agents: Agent[], apply: boolean, scope
   return 0;
 }
 
+/** Agents whose Lintsure MCP entry names another version than this CLI, as "Name (version)". Reads this project's
+ *  files and the entries made for every project in the user's own agent settings. Never changes a file. */
+export async function staleMcp(root: string, home = homedir()): Promise<string[]> {
+  const read = (p: string) => readFile(p, "utf8").catch(() => "");
+  const old = (text: string) => { const v = /@lintsure\/mcp@([\w.-]+)/.exec(text)?.[1]; return v && v !== RULES_VERSION ? v : null; };
+  const out: string[] = [];
+  for (const a of AGENTS) { const v = old(await read(join(root, a.file))); if (v) out.push(`${a.name} (${v})`); }
+  // Claude Code keeps its own entry at the top of ~/.claude.json, next to per-project ones that are not ours to judge.
+  let claude = "";
+  try { claude = JSON.stringify(JSON.parse(await read(join(home, ".claude.json"))).mcpServers?.lintsure ?? ""); } catch { /* no file, or not JSON */ }
+  const mine: Array<[string, string]> = [["Claude Code", claude], ["Gemini CLI", await read(join(home, ".gemini/settings.json"))], ["Codex", await read(join(home, ".codex/config.toml"))]];
+  for (const [name, text] of mine) { const v = old(text); if (v) out.push(`${name}, set up for every project (${v})`); }
+  return out;
+}
+
 /** Readiness check. Never prints secret values. Exit 2 only when the config has problems a scan would refuse. */
 export async function status(root: string): Promise<number> {
   let todo = 0;
@@ -129,7 +145,7 @@ export async function status(root: string): Promise<number> {
     const used = await exists(join(root, a.marker)) || await exists(join(root, a.file));
     if (!used) continue;
     const p = await plan(root, a);
-    line(p.skip === "already set up", `${a.name}: Lintsure MCP server in ${a.file}`, p.skip && p.skip !== "already set up" ? p.skip : `Run: lintsure setup --agents ${a.id}`);
+    line(p.skip === "already set up", `${a.name}: Lintsure MCP server in ${a.file}`, p.skip && p.skip !== "already set up" ? p.skip : `${p.existed && p.text?.includes("lintsure") ? "Missing, or from another Lintsure version. " : ""}Run: lintsure setup --agents ${a.id}`);
   }
   // Skills: are the ones in this project the ones this version ships? An older or edited copy teaches the agent old habits.
   const steps = await installSkills(root, skills(), false), here = steps.filter((s) => s.state !== "add"), stale = here.filter((s) => s.state === "update");

@@ -6,7 +6,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { resolve } from "node:path";
 import { z } from "zod";
-import { AGENT_GUIDANCE, APPROVAL_RULES, TRIAGE_GUIDE, ALL_FRAMEWORKS, DISCLAIMER, checksFor, classify, getKnowledge, isHygiene, nextSteps, readConfig, rules, scan, toMarkdown, crossStandardLinks, verifyText, type FrameworkId } from "@lintsure/core";
+import { AGENT_GUIDANCE, APPROVAL_RULES, TRIAGE_GUIDE, ALL_FRAMEWORKS, DISCLAIMER, classify, isHygiene, nextSteps, readConfig, rules, scan, toMarkdown, type FrameworkId, QUESTIONS, classifyAnswer, explainFramework, explainRule, planAnswer } from "@lintsure/core";
 
 const server = new McpServer({ name: "lintsure", version: "0.3.19" }, { instructions: AGENT_GUIDANCE });
 // Every tool only reads. Clients can show this; none of them may treat a Lintsure tool as making changes.
@@ -63,30 +63,8 @@ server.tool("scan",
 server.tool("explain_rule",
   "Explain one Lintsure rule in plain words: what it looks for, which framework controls it relates to (for example GDPR Art. 32 or OWASP A05), why it matters, how to fix it, and what to check before calling a finding real. Use after scan, when the user asks about a finding ('what does pii.logged mean?', 'why is this a problem?'). Returns text; read-only.",
   { ruleId: z.string().describe("The rule id shown on a scan finding. Examples: \"pii.logged\" (personal data in logs), \"secret.in-source\", \"supabase.rls-disabled\". The full list is at lintsure.com/rules.") }, RO,
-  async ({ ruleId }) => {
-    const r = rules.find((x) => x.id === ruleId);
-    return reply(r ? `${r.title}\nControls: ${r.controls.map((c) => `${c.framework} ${c.id}`).join(", ")}\nSuggested fix: ${r.fix}\nNote: ${r.note}${(r.seenIn ?? []).map((s) => `\nSeen in a real incident: ${s.title} (${s.url})`).join("")}${crossStandardLinks(r).length ? `\nThe same weakness in other standards: ${crossStandardLinks(r).join(" ")}` : ""}\n\n${verifyText(r.id)}\n\n${APPROVAL_RULES}` : `No rule named ${ruleId}. Rule ids look like "pii.logged"; see lintsure.com/rules.`);
-  });
+  async ({ ruleId }) => reply(explainRule(ruleId)));
 
-// One list of questions: it describes the inputs and is what the agent asks when it has no answers yet.
-const QUESTIONS = {
-  euUsers: "Do you have users or customers in the EU?",
-  personalData: "Do you store or process data about people (names, emails, addresses, IP addresses)?",
-  specialCategoryData: "Any sensitive data, such as health, biometrics, ethnicity, religion, politics, sexual orientation or union membership?",
-  usesAI: "Does any feature use an AI model, including third-party ones like OpenAI or Gemini?",
-  generativeAI: "Does the AI create text, images, audio or video that people see?",
-  interactsWithPeople: "Do people talk or chat with the AI directly, for example a chatbot or voice assistant?",
-  decisionArea: "Does the AI help decide something important about people? If so, which area (for example \"employment\" for screening job applicants, \"credit\" for loan scoring), otherwise \"none\".",
-  b2bCustomers: "Do you sell to businesses, whose security teams may ask for SOC 2 or ISO 27001?",
-  wantsCertification: "Do customers or partners ask for a security certificate or report, such as ISO 27001 or a SOC 2 report?",
-  digitalProductEU: "Do you sell or supply software, an app or a connected device in the EU as a business?",
-  mobileApp: "Do you have a mobile app (iOS, Android, React Native, Expo or Flutter)?",
-  healthDataUS: "Do you handle health information for US patients, as a healthcare provider or for one (business associate)?",
-  governmentCustomers: "Do you sell software to US government agencies or their suppliers?",
-  euConsumers: "Do you sell to consumers in the EU, for example an online shop, banking, travel booking, e-books or a messaging service?",
-  cardPayments: "Do you take card payments?",
-  usMarket: "Do you sell in the United States?",
-} as const;
 const yes = (k: keyof typeof QUESTIONS) => z.boolean().optional().describe(`${QUESTIONS[k]} True or false; leave out if unknown.`);
 server.tool("classify",
   "Suggest which compliance frameworks may apply to a product, with a short reason for each, from a few yes/no answers about it. Use when the user asks 'which rules apply to us?' or before a first scan. Call it with no answers to get the questions to ask the user; then call it again with what you know and leave the rest out. Returns a list of frameworks to confirm with the user before running scan. Suggestions only: the user decides, ideally with a compliance professional. Read-only.",
@@ -109,42 +87,19 @@ server.tool("classify",
     cardPayments: yes("cardPayments"),
     usMarket: yes("usMarket"),
   }, RO,
-  async (profile) => {
-    // No answers yet: hand back the questions, so the agent asks the user instead of guessing.
-    if (!Object.values(profile).some((v) => v !== undefined)) return reply([
-      "Ask the user these questions, then call classify again with their answers (leave out anything they don't know):",
-      ...Object.entries(QUESTIONS).map(([k, q]) => `- ${k}: ${q}`),
-    ].join("\n"));
-    const s = classify(profile);
-    return reply(s.length
-      ? `These frameworks may apply, based on the answers given:\n${s.map((x) => `- ${x.name}: ${x.reason}`).join("\n")}\n\nThis is a suggestion, not a legal determination. Ask the user to confirm the list before running scan.`
-      : "None of the available frameworks clearly apply from these answers. That is not a conclusion that no rules apply; ask the user, or a compliance professional, to confirm.");
-  });
+  async (profile) => reply(classifyAnswer(profile)));
 
 server.tool("plan_checks",
   "Before writing a feature, list the Lintsure checks it is most likely to run into, with what each looks for and how to avoid it. Use when the user describes something to build ('add a file upload', 'a login page with Supabase', 'a chat with Claude'). Word matching, not a code review: it reads only the description. Returns text; read-only.",
   { feature: z.string().min(3).max(2000).describe("The feature in plain words, for example \"users upload a profile picture that we store in Supabase\".") }, RO,
-  async ({ feature }) => {
-    const found = checksFor(feature);
-    if (!found.length) return reply("No Lintsure check matches this description. Run the scan tool after writing the code.");
-    return reply([`Checks this feature is likely to meet (${found.length}), best match first. Build it so these don't fire:`, "",
-      ...found.map((r) => `- ${r.id}: ${r.title}. Avoid it: ${r.fix}`), "", "Run the scan tool when the code is written. These are hints from the description, not findings."].join("\n"));
-  });
+  async ({ feature }) => reply(planAnswer(feature)));
 
 server.tool("explain_framework",
   "Explain a compliance framework in plain words: what it is, who it applies to, key dates (marked as already applying or upcoming), what it asks for, which parts Lintsure can check in code and which need work outside code. Use when the user asks 'what is the EU AI Act?', 'does the Cyber Resilience Act apply to us?', 'when does it apply?' or 'what does SOC 2 need from our code?', often before a scan. Returns text; read-only.",
-  { framework: z.string().describe("Which framework to explain: \"eu-ai-act\", \"gdpr\", \"owasp-top10\", \"cra\" (EU Cyber Resilience Act), \"owasp-llm\", \"owasp-ast\" (agent skills), \"owasp-api\" or \"cwe-top25\". Rule packs installed with Lintsure add more.") }, RO,
+  { framework: z.string().describe("Which framework to explain: \"eu-ai-act\", \"gdpr\", \"owasp-top10\", \"cra\" (EU Cyber Resilience Act), \"owasp-llm\", \"owasp-ast\" (agent skills), \"owasp-api\", \"owasp-agentic\" (AI agents) or \"cwe-top25\". Rule packs installed with Lintsure add more.") }, RO,
   async ({ framework }) => {
-    const k = getKnowledge(framework as FrameworkId);
-    if (!k) return { isError: true, content: [{ type: "text" as const, text: `Unknown framework: ${framework}. Known: ${ALL_FRAMEWORKS.join(", ")}.` }] };
-    const today = new Date().toISOString().slice(0, 10);
-    return reply([
-      `# ${k.name}`, k.summary, "", `Applies to: ${k.whoItAppliesTo}`,
-      ...(k.timeline ? ["", "Key dates:", ...k.timeline.map((m) => `- ${m.date} (${m.date <= today ? "already applies" : "upcoming"}): ${m.what}`)] : []),
-      "", "What it asks:", ...k.obligations.map((o) => `- ${o.ref} ${o.title} [${o.inCode === "yes" ? "checked in code" : o.inCode === "partly" ? "partly in code" : "outside code"}]: ${o.plain}`),
-      "", "Watch out:", ...k.watchOut.map((w) => `- ${w}`),
-      "", `Summary in our own words, checked on ${k.checkedOn}. Read the official text for anything you rely on.`,
-    ].join("\n"));
+    const text = explainFramework(framework);
+    return text ? reply(text) : { isError: true, content: [{ type: "text" as const, text: `Unknown framework: ${framework}. Known: ${ALL_FRAMEWORKS.join(", ")}.` }] };
   });
 
 // The triage method as an MCP prompt, so every client gets it without installing anything

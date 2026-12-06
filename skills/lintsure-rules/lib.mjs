@@ -28,7 +28,8 @@ export function fileRules(root) {
     if (kind === "deps") return { id: `file:${i}`, kind, except, text: say || "Don't add new dependencies without asking." };
     // A note with "when:" (or "in:") globs applies only to those files: it's shown when the agent edits one, not in Memory.
     return { id: `file:${i}`, kind, paths: it.when || it.in || null, text: say };
-  }).filter((r) => r && r.text);
+  // "agents: codex, gemini" keeps a rule to those agents. Without it the rule is for every agent.
+  }).map((r, i) => r && items[i].agents ? { ...r, agents: String(items[i].agents).toLowerCase().split(/[\s,]+/).filter(Boolean) } : r).filter((r) => r && r.text);
   out.mode = items.mode;
   return out;
 }

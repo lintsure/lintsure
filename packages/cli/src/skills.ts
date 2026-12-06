@@ -5,6 +5,8 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { copyFile, mkdir, readFile, readdir, rm, rmdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { relative, sep } from "node:path";
+import { listFiles, parseSkillRecord, SKILL_TREE, skillHash, SKILLS_RECORD } from "@lintsure/core";
 
 // The build copies the repository's skills folder next to dist, so the published package carries it.
 const SOURCE = fileURLToPath(new URL("../../skills/", import.meta.url));
@@ -51,6 +53,25 @@ export async function installSkills(root: string, chosen: Skill[], apply: boolea
     steps.push({ folder: `${folder}/${s.name}`, state: differs ? "update" : missing ? "add" : "same" });
   }
   return steps;
+}
+
+/** Writes the fingerprint of every skill file to .lintsure/skills.json, so a scan can report one that changes later.
+ *  With `own` it only brings Lintsure's own skills up to date in a record that already exists (after an install),
+ *  so installing never marks someone else's changed skill as reviewed. Returns how many files the record holds. */
+export async function recordSkills(root: string, own = false): Promise<number | null> {
+  const path = join(root, SKILLS_RECORD), old = own ? parseSkillRecord(await readFile(path, "utf8").catch(() => null)) : {};
+  if (!old) return null;
+  const mine = new RegExp(`/skills/(${readdirSync(SOURCE).join("|")})/`), files: Record<string, string> = { ...old };
+  for (const abs of await listFiles(root)) {
+    const rel = relative(root, abs).split(sep).join("/");
+    if (!SKILL_TREE.test(rel) || rel.endsWith(".lintsure-backup") || (own && !mine.test(rel))) continue;
+    const text = await readFile(abs, "utf8").catch(() => null);
+    if (text !== null) files[rel] = skillHash(text);
+  }
+  if (!Object.keys(files).length) return 0;
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, JSON.stringify({ v: 1, files: Object.fromEntries(Object.entries(files).sort(([a], [b]) => a.localeCompare(b))) }, null, 2) + "\n");
+  return Object.keys(files).length;
 }
 
 /** Takes Lintsure's skills back out. A file that was edited since is left where it is. Folders left empty are removed. */
