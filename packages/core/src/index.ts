@@ -6,7 +6,7 @@ import { basename, extname, join, relative, sep } from "node:path";
 import { outsideFor } from "./knowledge/index.js";
 import { MASKED, rules } from "./rules/index.js";
 import { rustTestLines } from "./rules/rust.js";
-import type { Finding, FrameworkId, Patch, Report, Severity } from "./types.js";
+import type { Finding, FrameworkId, Patch, Report, Rule, Severity } from "./types.js";
 import { proposalFor } from "./guidance.js";
 import { applyReview, fingerprint, isOpen, parseSkillRecord, SKILL_TREE, skillHash, SKILLS_RECORD } from "./review.js";
 export * from "./review.js";
@@ -79,16 +79,27 @@ export interface Config {
   rules: Record<string, "off" | Severity>;
   /** "all" also shows medium-confidence findings. */
   show?: "all";
+  /** Calls the project does not want used, each with the reason. */
+  banned?: { name: string; why: string }[];
   /** Lines Lintsure could not read. The CLI stops with exit code 2 rather than guess (a typo must not widen a scan). */
   problems: string[];
 }
-const KEYS = new Set(["frameworks", "ignore", "packs", "rules", "show"]);
+const KEYS = new Set(["frameworks", "ignore", "packs", "rules", "show", "banned"]);
+/** The project's banned calls as one rule, so they are scanned, counted and fingerprinted like any other. */
+function bannedRule(list: NonNullable<Config["banned"]>): Rule[] {
+  if (!list.length) return [];
+  const res = list.map((b) => new RegExp(`(?<![\\w$])${b.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w$])`));
+  return [{ id: "project.banned-call", title: "Call this project has banned", status: "gap", severity: "medium", controls: [],
+    fix: `Use what the project asks for: ${list.map((b) => (b.why ? `${b.name} (${b.why})` : b.name)).join("; ")}.`,
+    note: "Listed under banned in lintsure.config.yaml. A team writes a call down there after it caused a problem, so that neither a new author nor an agent brings it back.",
+    extensions: Object.keys(LANGUAGES), test: (l) => res.some((r) => r.test(l)), mappedBy: "project", reviewedAt: "project" }];
+}
 const RULE_SETTINGS = new Set(["off", "low", "medium", "high"]);
 
 export async function readConfig(root: string): Promise<Config> {
   let text: string;
   try { text = await readFile(join(root, "lintsure.config.yaml"), "utf8"); } catch { return { frameworks: null, skipped: [], ignore: [], rules: {}, problems: [] }; }
-  const lists: Record<string, string[]> = { frameworks: [], ignore: [], packs: [] }, ruleSet: Config["rules"] = {}, problems: string[] = [];
+  const lists: Record<string, string[]> = { frameworks: [], ignore: [], packs: [], banned: [] }, ruleSet: Config["rules"] = {}, problems: string[] = [];
   let key = "", emptyFw = false, show: Config["show"];
   const unquote = (s: string) => s.trim().replace(/^["']|["']$/g, "");
   text.split(/\r?\n/).forEach((raw, n) => {
@@ -117,7 +128,10 @@ export async function readConfig(root: string): Promise<Config> {
   const packsMissing = lists.packs.length ? await loadPacks(lists.packs) : undefined;
   const ruleIds = new Set(rules.map((r) => r.id));
   for (const id of Object.keys(ruleSet)) if (!ruleIds.has(id)) problems.push(`rules: no rule called "${id}"`);
-  const base = { ignore, packsMissing, packs: lists.packs, rules: ruleSet, show, problems };
+  // banned: "name: why". The name is a call as it is written in code (process.exit, std::mem::forget).
+  const banned = lists.banned.map((s) => { const at = s.indexOf(": "); return at < 0 ? { name: s.trim(), why: "" } : { name: s.slice(0, at).trim(), why: s.slice(at + 2).trim() }; });
+  for (const b of banned) if (!/^[\w$.:]{3,}$/.test(b.name)) problems.push(`banned: "${b.name}" is not a call name (letters, digits, dots and ::, at least 3 characters)`);
+  const base = { ignore, packsMissing, packs: lists.packs, rules: ruleSet, show, problems, ...(banned.length ? { banned } : {}) };
   if (emptyFw) return { frameworks: [], skipped: [], ...base };
   const ids = lists.frameworks;
   if (!ids.length) return { frameworks: null, skipped: [], ...base };
@@ -210,6 +224,10 @@ export function isNonShipping(file: string): boolean {
   return /(^|\/)(tests?|__tests__|__mocks__|mocks?|spec|fixtures?|__fixtures__|e2e|seeds?|seeders|factories|stories|storybook|scripts?)\//i.test(rest) || DEV_FILE.test(rest);
 }
 // Rules that also read test files. Not auth.hardcoded-password: test logins are fake by design (field test, 50 repos).
+// File rules that look for a note in comments, so they are given the comment lines too.
+const READS_COMMENTS = new Set(["rust.unsafe-unexplained", "rust.unsafe-fn-undocumented"]);
+// Once-per-file rules that become one finding when more than five files have them.
+const ROLL_UP: Record<string, string> = { "rust.unsafe-unexplained": "use unsafe with no note on why it is safe", "rust.unsafe-fn-undocumented": "have a public unsafe function with no safety section" };
 const SECRET_RULES = new Set(["secret.in-source"]); // not config.default-secret-key: a test secret is a test value (review P19)
 // Rules that read agent tooling folders on purpose: an agent hook in .claude/ runs on real machines.
 // Settings that sit in the branch that only runs outside production (`if IS_PRODUCTION: ... else:`, `if (!isProduction) {`)
@@ -515,7 +533,7 @@ const stable = (v: unknown): string => Array.isArray(v) ? `[${v.map(stable).join
 /** The policy a scan ran under, as one short code. Same rules and settings give the same code on any machine;
  *  any change (a rule switched off or re-rated, a framework, an ignore path, show: all, a new rules version) gives a new one.
  *  `fingerprint` is the first 8 hex digits of `sha256`, shown as XXXX-XXXX. It names the policy; it doesn't sign anything. */
-export function policyFingerprint(p: { frameworks: string[]; rules: { id: string; severity: string }[]; rulesOff: string[]; ignore: string[]; show?: string; repoRules?: string | null; workspaceRules?: unknown; packs?: string[] }) {
+export function policyFingerprint(p: { frameworks: string[]; rules: { id: string; severity: string }[]; rulesOff: string[]; ignore: string[]; show?: string; repoRules?: string | null; workspaceRules?: unknown; packs?: string[]; banned?: string[] }) {
   const canon = JSON.stringify({
     rulesVersion: RULES_VERSION,
     frameworks: [...p.frameworks].sort(),
@@ -525,6 +543,7 @@ export function policyFingerprint(p: { frameworks: string[]; rules: { id: string
     show: p.show ?? "default",
     // Installed rule packs and their versions. Left out when none, so codes from before packs existed stay the same.
     ...(p.packs?.length ? { packs: [...p.packs].sort() } : {}),
+    ...(p.banned?.length ? { banned: [...p.banned].sort() } : {}),
     // The Drift Guard's .lintsure/rules.yml, comments and blank lines dropped, so only a real rule change moves the code.
     repoRules: p.repoRules ?? null,
     // Account (workspace) rules, when the caller passed them: key order doesn't matter, content does.
@@ -542,7 +561,9 @@ export async function scan(root: string, frameworks: FrameworkId[] = ALL_FRAMEWO
   const usable = (packId: string) => !configPacks.has(packId) || ownPacks.has(packId);
   frameworks = frameworks.filter((f) => !packFrameworks.has(f) || usable(packFrameworks.get(f)!));
   const rulesOff = Object.keys(config.rules).filter((id) => config.rules[id] === "off");
-  const active = rules.filter((r) => r.controls.some((c) => frameworks.includes(c.framework)) && !rulesOff.includes(r.id));
+  const active = [...rules.filter((r) => r.controls.some((c) => frameworks.includes(c.framework)) && !rulesOff.includes(r.id)), ...bannedRule(config.problems.length ? [] : config.banned ?? [])];
+  // Ignore marks in shipping code, and the ones that hid a finding: what is left over hides nothing.
+  const marks = new Map<string, string>(), usedMarks = new Set<string>();
   const findings: Finding[] = [];
   // Secrets found in quoted material inside a JSON data file ("file:line"): shown with --all, like secrets in tests.
   const quoted = new Set<string>();
@@ -658,6 +679,7 @@ export async function scan(root: string, frameworks: FrameworkId[] = ALL_FRAMEWO
     // and what they find there is Partial (it may be a throwaway key).
     const inTests = isNonShipping(file);
     if (inTests) nonShipping++;
+    else if (LANGUAGES[ext]) lines.forEach((t, i) => { if (/lintsure-ignore\b/.test(t) && REVIEWED.test(t)) marks.set(`${file}:${i + 1}`, t); });
     const comment = commentLines(lines, ext), example = exampleLines(lines, ext);
     // Rust keeps unit tests inside the source file: those lines are read like a test file (secrets only, Partial).
     const rsTest = ext === ".rs" ? rustTestLines(lines) : undefined;
@@ -696,7 +718,7 @@ export async function scan(root: string, frameworks: FrameworkId[] = ALL_FRAMEWO
         if (r.id === "pii.logged" && viaMasker(probe)) return;
         if (inTests && secret && PLACEHOLDER.test(text)) return; // password="test_password", token="xoxb-test-..."
         if (inTests && /PRIVATE KEY/.test(text)) return; // test keys and certificates are fixtures by design (review P24)
-        if (REVIEWED.test(text) || (!secret && OTHER_LINTER.test(text))) return; // someone already looked at this line and marked it
+        if (REVIEWED.test(text) || (!secret && OTHER_LINTER.test(text))) { usedMarks.add(`${file}:${i + 1}`); return; } // someone already looked at this line and marked it
         hitLines.add(i);
         if (secret && example[i] && ext === ".json") quoted.add(`${file}:${i + 1}`);
         add(r, i + 1, hit === "partial" || rsTest?.[i] || (inTests && !TOOLING_RULES.has(r.id)) ? "partial" : r.status);
@@ -712,17 +734,28 @@ export async function scan(root: string, frameworks: FrameworkId[] = ALL_FRAMEWO
         if (hit && r.id === "pii.logged" && viaMasker(s.text)) continue;
         if (!hit || (r.unlessNear && lines.slice(Math.max(0, s.start - 8), s.end + 4).some((l) => r.unlessNear!.test(l)))) continue;
         if (r.unlessInKey && r.unlessInKey.test(enclosingKey(lines, s.start))) continue;
-        if (lines.slice(s.start, s.end + 1).some((l) => REVIEWED.test(l) || OTHER_LINTER.test(l))) continue;
+        if (lines.slice(s.start, s.end + 1).some((l) => REVIEWED.test(l) || OTHER_LINTER.test(l))) { for (let i = s.start; i <= s.end; i++) usedMarks.add(`${file}:${i + 1}`); continue; }
         add(r, s.start + 1, hit === "partial" || (inTests && !TOOLING_RULES.has(r.id)) ? "partial" : r.status);
       }
       // File rules see comment lines as blank, so "<img> in a comment" or a commented-out call doesn't count (field test).
       // A Python MCP tool's description is its docstring, so this rule reads docstrings too (it drops # and // lines itself).
       // The unsafe rule looks for a SAFETY comment, so it keeps comments and drops only test code.
-      if (r.fileTest) for (const n of r.fileTest(r.id === "rust.unsafe-unexplained" ? lines.map((l, i) => (rsTest?.[i] ? "" : l)) : skip && r.id !== "mcp.tool-description-poisoned" ? lines.map((l, i) => (skip[i] || rsTest?.[i] ? "" : l)) : lines, shared.get(r.id), sharedFiles.get(r.id)))
+      if (r.fileTest) for (const n of r.fileTest(READS_COMMENTS.has(r.id) ? lines.map((l, i) => (rsTest?.[i] ? "" : l)) : skip && r.id !== "mcp.tool-description-poisoned" ? lines.map((l, i) => (skip[i] || rsTest?.[i] ? "" : l)) : lines, shared.get(r.id), sharedFiles.get(r.id)))
+        // A line a person marked with lintsure-ignore is reviewed for file rules too.
+        if (REVIEWED.test(lines[(typeof n === "number" ? n : n.line) - 1] ?? "")) usedMarks.add(`${file}:${typeof n === "number" ? n : n.line}`);
         // A file rule's hit on a quoted line in a JSON data file is a stored line too, as for line rules above.
-        if (!(DEV_BRANCH_RULES.has(r.id) && inDevBranch(lines, (typeof n === "number" ? n : n.line) - 1)) && !(ext === ".json" && example[(typeof n === "number" ? n : n.line) - 1])) typeof n === "number" ? add(r, n) : add(r, n.line, n.status);
+        else if (!(DEV_BRANCH_RULES.has(r.id) && inDevBranch(lines, (typeof n === "number" ? n : n.line) - 1)) && !(ext === ".json" && example[(typeof n === "number" ? n : n.line) - 1])) typeof n === "number" ? add(r, n) : add(r, n.line, n.status);
     }
     if (ran) filesChecked++;
+  }
+  // A lintsure-ignore that hid nothing in this run. Not judged in a diff run, where most of the file was not looked at.
+  const stale = active.find((r) => r.id === "ignore.unused");
+  if (stale && !opts.changed) perRule[stale.id] = 1;
+  if (stale && !opts.changed) for (const [at, text] of marks) if (!usedMarks.has(at)) {
+    const file = at.slice(0, at.lastIndexOf(":")), line = +at.slice(at.lastIndexOf(":") + 1);
+    const controls = stale.controls.filter((c) => frameworks.includes(c.framework));
+    findings.push({ id: "", ruleId: stale.id, file, line, status: stale.status, severity: stale.severity, title: stale.title, controls, fix: stale.fix, note: stale.note,
+      proposal: proposalFor({ file, line, title: stale.title, fix: stale.fix, note: stale.note, controls }), fingerprint: fingerprint(stale.id, file, text), unseen: stale.unseen ?? UNSEEN });
   }
   // The language most of the code is in, when it is one the rules barely read: said plainly, so an empty result is not a pass.
   const byLang = new Map<string, number>();
@@ -770,10 +803,11 @@ export async function scan(root: string, frameworks: FrameworkId[] = ALL_FRAMEWO
   const deduped = unique.filter((f) => inDiff(f) && (showAll || !isMedium(f)));
   // Unsafe with no note in more than five files is how a low-level project is written: one finding that lists them.
   // A diff run keeps one per file, so a new block still shows where it was written.
-  const loose = changed ? [] : deduped.filter((f) => f.ruleId === "rust.unsafe-unexplained");
-  if (loose.length > 5) {
+  for (const [id, what] of Object.entries(ROLL_UP)) {
+    const loose = changed ? [] : deduped.filter((f) => f.ruleId === id);
+    if (loose.length <= 5) continue;
     // shortcut: the first file's finding (and its fingerprint) stands for the group, give the group its own if baselines churn
-    loose[0].title = `${loose.length} files use unsafe with no note on why it is safe`;
+    loose[0].title = `${loose.length} files ${what}`;
     loose[0].note = `${loose[0].note} Files: ${loose.map((f) => f.file).join(", ")}.`;
     for (const f of loose.slice(1)) deduped.splice(deduped.indexOf(f), 1);
   }
@@ -785,6 +819,7 @@ export async function scan(root: string, frameworks: FrameworkId[] = ALL_FRAMEWO
     policy: policyFingerprint({
       frameworks, rulesOff, ignore, show: opts.all ? "all" : config.show, repoRules: await readRepoRules(root), workspaceRules: opts.workspaceRules,
       packs: packsLoaded.filter((p) => usable(p.slice(0, p.lastIndexOf("@")))),
+      banned: config.banned?.map((b) => b.name),
       rules: active.map((r) => ({ id: r.id, severity: (config.rules[r.id] && config.rules[r.id] !== "off" ? config.rules[r.id] : r.severity) as string })),
     }),
     findings: deduped,
@@ -807,7 +842,7 @@ export async function scan(root: string, frameworks: FrameworkId[] = ALL_FRAMEWO
       ...(nonShipping ? [`${nonShipping} test, fixture or tooling file${nonShipping === 1 ? " was" : "s were"} checked only for secrets and agent hooks.`] : []),
       "Each rule reads one file at a time. Data that flows between files, and how the app behaves when it runs, are not checked.",
       ...(thin ? [`Most of the code here is ${thin.name} (${thin.files} files). Lintsure has only a few checks for ${thin.name} (secrets, settings and some encryption and mobile rules), so no finding there means barely checked, not clean.`] : []),
-      "JavaScript, TypeScript and Python get every rule. Rust gets a first set: injection, TLS, CORS, secrets, weak crypto and unsafe. Other languages get secret and config checks only.",
+      "JavaScript, TypeScript and Python get every rule. Rust gets a smaller set: injection, file paths, TLS, CORS, secrets, weak crypto, unsafe and memory calls, and crashes in handlers. Other languages get secret and config checks only.",
     ],
     ...(thin ? { thinCoverage: thin.name } : {}),
   }, root, now.toISOString().slice(0, 10));

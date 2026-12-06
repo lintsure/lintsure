@@ -33,7 +33,7 @@ test("near misses in clean code are not flagged", async () => {
 
 test("known findings stay put", async () => {
   const r = await scan(root);
-  const got = r.findings.filter((f) => !/^(src\/(more|owasp|page|stack-client)\.|package\.json|\.github\/|supabase\/|next\.config|scripts\/|SECURITY\.md|sbom|bin\/|mobile\/|native\/|web\/|src\/llm\.)/.test(f.file)).map((f) => `${f.ruleId}@${f.file}:${f.line}`);
+  const got = r.findings.filter((f) => !/^(src\/(more|owasp|page|stack-client|extra)\.|package\.json|\.github\/|supabase\/|next\.config|scripts\/|SECURITY\.md|sbom|bin\/|mobile\/|native\/|web\/|src\/llm\.)/.test(f.file)).map((f) => `${f.ruleId}@${f.file}:${f.line}`);
   assert.deepEqual(got, [
     "agent.approval-rule-files-open@.claude/approvals.yml:3",
     "agent.approval-author-alone@.claude/approvals.yml:6",
@@ -670,7 +670,7 @@ test("policy fingerprint is the same on every OS", async () => {
   // A fixed value, so CI on Linux catches any difference from Windows or macOS (paths, line endings).
   // It moves with every rules version: update it in the release commit.
   const r = await scan(root);
-  assert.equal(r.policy?.fingerprint, "FABA-3EE5");
+  assert.equal(r.policy?.fingerprint, "7E19-F9C5");
 });
 
 test("env files not ignored: Gap with a secret, Partial with public settings, quiet when ignored or example-only", () => {
@@ -1537,5 +1537,91 @@ test("a line another CI linter was told to skip counts as reviewed", async () =>
     await mkdir(join(dir, ".github", "workflows"), { recursive: true });
     await writeFile(join(dir, ".github", "workflows", "ci.yml"), ["on: push", "jobs:", "  a:", "    uses: acme/tools/.github/workflows/report.yml@main # zizmor: ignore[unpinned-uses]", "  b:", "    uses: acme/tools/.github/workflows/report.yml@main", ""].join("\n"));
     assert.deepEqual((await scan(dir)).findings.filter((f) => f.ruleId === "ci.action-unpinned").map((f) => f.line), [6]);
+  } finally { await rm(dir, { recursive: true }); }
+});
+
+test("Rust: memory calls, unsafe functions, unfinished code, handler crashes, paths, file modes and held locks", async () => {
+  const R = await import("../src/rules/rust.js");
+  assert.equal(R.rustMemory("let v: Row = unsafe { std::mem::MaybeUninit::uninit().assume_init() };"), true);
+  assert.equal(R.rustMemory("let f: f32 = unsafe { std::mem::transmute(bits) };"), "partial");
+  assert.equal(R.rustMemory("let row: Row = unsafe { std::mem::zeroed() };"), "partial");
+  // A zero-filled system struct, a function of that name, and the word inside text.
+  assert.equal(R.rustMemory("let mut info: STARTUP_INFO = unsafe { std::mem::zeroed() };"), false);
+  assert.equal(R.rustMemory("let mut act: libc::sigaction = unsafe { std::mem::zeroed() };"), false);
+  assert.equal(R.rustMemory("pub fn transmute(self) -> Other {"), false);
+  assert.equal(R.rustMemory('warn!("do not call mem::uninitialized() here");'), false);
+  assert.deepEqual(R.rustUnsafeFn(["/// Copies n bytes.", "pub unsafe fn copy(src: *const u8, n: usize) {"]), [2]);
+  assert.deepEqual(R.rustUnsafeFn(["/// Copies n bytes.", "///", "/// # Safety", "/// src is valid for n bytes.", "#[inline]", "pub unsafe fn copy(src: *const u8, n: usize) {"]), []);
+  assert.deepEqual(R.rustUnsafeFn(["unsafe fn private_helper(p: *mut u8) {"]), []);
+  for (const bad of ["    todo!()", "    let n = dbg!(count);", "    _ => unimplemented!(),"]) assert.equal(R.rustUnfinished(bad), true, bad);
+  for (const ok of ['    _ => unimplemented!("this backend has no transactions"),', "    // todo!() once the parser lands", 'let s = "todo!()";']) assert.equal(R.rustUnfinished(ok), false, ok);
+  const handler = ["async fn show(Path(id): Path<String>, State(db): State<Db>) -> String {", "    let n: u32 = id.parse().unwrap();", "    let g = db.cache.lock().unwrap();", "    render(n)", "}"];
+  assert.deepEqual(R.rustPanicInHandler(handler), [2]);
+  assert.deepEqual(R.rustPanicInHandler(["fn load() -> Config {", "    read().unwrap()", "}"]), []);
+  assert.deepEqual(R.rustPath(["async fn get(Path(file): Path<String>) -> Vec<u8> {", '    std::fs::read(format!("/data/{}", file)).unwrap()', "}"]), [2]);
+  assert.deepEqual(R.rustPath(["async fn get(Path(file): Path<String>) -> Vec<u8> {", '    let p = root.join(&file).canonicalize()?;', "    if !p.starts_with(&root) { return vec![]; }", "    std::fs::read(p).unwrap()", "}"]), []);
+  assert.deepEqual(R.rustPath(["fn local(name: &str) -> Vec<u8> {", "    std::fs::read(name).unwrap()", "}"]), []);
+  assert.equal(R.rustFileMode("fs::set_permissions(&p, Permissions::from_mode(0o666))?;"), true);
+  assert.equal(R.rustFileMode("fs::set_permissions(&p, Permissions::from_mode(644))?;"), true);
+  assert.equal(R.rustFileMode("perms.set_readonly(false);"), "partial");
+  assert.equal(R.rustFileMode("fs::set_permissions(&p, Permissions::from_mode(0o600))?;"), false);
+  const held = (body: string[]) => R.rustLockAwait(["async fn bump(state: &State) {", ...body, "}"]).length;
+  assert.equal(held(["    let mut g = state.count.lock().unwrap();", "    *g += 1;", "    save(*g).await;"]), 1);
+  assert.equal(held(["    let mut g = state.count.lock().unwrap();", "    *g += 1;", "    drop(g);", "    save(1).await;"]), 0);
+  assert.equal(held(["    {", "        let mut g = state.count.lock().unwrap();", "        *g += 1;", "    }", "    save(1).await;"]), 0);
+  assert.equal(held(["    let n = *state.count.lock().unwrap();", "    save(n).await;"]), 0);
+  assert.equal(held(["    let g = state.count.lock().await;", "    save(*g).await;"]), 0);
+  // The long-line guard: none of these may take long on a line built to make a regex backtrack.
+  const t = Date.now(); const long = "x::<" + "a::<".repeat(4000) + "(";
+  R.rustMemory("transmute" + long); R.rustMemory("mem::zeroed" + long); R.rustFileMode("from_mode(" + "0o7".repeat(4000));
+  assert.ok(Date.now() - t < 1000, "slow on a long line");
+});
+
+test("Python: timeouts, SSH host keys, old TLS, temp files, open binds, cleartext protocols and assert as a check", async () => {
+  const { extraRules, noTimeout } = await import("../src/rules/extra.js");
+  const t = (id: string, l: string) => extraRules.find((r) => r.id === id)!.test!(l);
+  assert.deepEqual(noTimeout(["r = requests.post(", "    url,", "    json=body,", ")", "ok = requests.get(url, timeout=5)", "def urlopen(self): pass", "x = requests.get(url, **opts)"]), [1]);
+  assert.equal(t("ssh.host-key-unchecked", "ssh -o StrictHostKeyChecking=no deploy@host ./run.sh"), true);
+  assert.equal(t("ssh.host-key-unchecked", "client.set_missing_host_key_policy(paramiko.RejectPolicy())"), false);
+  assert.equal(t("tls.old-version", "ctx.minimum_version = ssl.TLSVersion.TLSv1"), true);
+  assert.equal(t("tls.old-version", "https.createServer({ minVersion: 'TLSv1.1' })"), true);
+  assert.equal(t("tls.old-version", "ctx.minimum_version = ssl.TLSVersion.TLSv1_2"), false);
+  assert.equal(t("tls.old-version", "ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)"), false);
+  assert.equal(t("fs.temp-file-predictable", 'out = open("/tmp/export.csv", "w")'), "partial");
+  assert.equal(t("fs.temp-file-predictable", 'data = open("/tmp/export.csv").read()'), false);
+  assert.equal(t("transport.cleartext-protocol", "conn = ftplib.FTP(host)"), "partial");
+  assert.equal(t("transport.cleartext-protocol", "conn = ftplib.FTP_TLS(host)"), false);
+  assert.equal(t("authz.assert-as-check", "    assert current_user.has_perm('billing.change')"), true);
+  assert.equal(t("authz.assert-as-check", "    assert len(rows) == 3"), false);
+  const bind = extraRules.find((r) => r.id === "server.binds-all-interfaces")!.fileTest!;
+  assert.deepEqual(bind(['app.listen(8080, "0.0.0.0")']), [1]);
+  assert.deepEqual(bind(['const s = new McpServer({ name: "notes" });', 'app.listen(8080, "0.0.0.0")']), []);
+  assert.deepEqual(bind(['app.listen(8080, "127.0.0.1")']), []);
+});
+
+test("an ignore mark that hides nothing is reported, one that hides a finding is not, and banned calls come from the config", async () => {
+  const { mkdtemp, mkdir, writeFile, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const dir = await mkdtemp(join(tmpdir(), "ls-marks-"));
+  try {
+    await mkdir(join(dir, "src"));
+    await writeFile(join(dir, "src", "a.py"), ["import requests, tempfile", "name = tempfile.mktemp()  # lintsure-ignore", "total = 1  # lintsure-ignore", "r = requests.get(url)  # lintsure-ignore", "os.system('date')", ""].join("\n"));
+    await writeFile(join(dir, "src", "b.rs"), ["fn main() {", "    std::process::exit(2);", "    let exit = 1;", "}", ""].join("\n"));
+    await writeFile(join(dir, "lintsure.config.yaml"), ["banned:", '  - "std::process::exit: return the error to main"', '  - "os.system: use subprocess.run with a list"', ""].join("\n"));
+    const r = await scan(dir);
+    const at = (id: string) => r.findings.filter((f) => f.ruleId === id).map((f) => `${f.file}:${f.line}`);
+    assert.deepEqual(at("ignore.unused"), ["src/a.py:3"]);
+    assert.deepEqual(at("fs.temp-file-predictable"), []);
+    assert.deepEqual(at("http.no-timeout"), []); // a file rule's hit on a marked line is reviewed too
+    assert.deepEqual(at("project.banned-call"), ["src/a.py:5", "src/b.rs:2"]);
+    assert.match(r.findings.find((f) => f.ruleId === "project.banned-call")!.fix, /return the error to main/);
+    // A diff run reads a few lines, so it cannot call a mark unused.
+    assert.deepEqual((await scan(dir, undefined, { changed: { base: "main", lines: { "src/a.py": [3] } } })).findings.filter((f) => f.ruleId === "ignore.unused"), []);
+    // The list is part of the policy code, and a name that is not a call is a config problem.
+    const withList = r.policy!.fingerprint;
+    await writeFile(join(dir, "lintsure.config.yaml"), ["banned:", '  - "os.system: use subprocess.run with a list"', ""].join("\n"));
+    assert.notEqual((await scan(dir)).policy!.fingerprint, withList);
+    await writeFile(join(dir, "lintsure.config.yaml"), ["banned:", '  - "a b"', ""].join("\n"));
+    assert.ok((await readConfig(dir)).problems.length > 0);
   } finally { await rm(dir, { recursive: true }); }
 });

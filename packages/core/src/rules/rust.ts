@@ -225,6 +225,86 @@ export function cargoGitSource(lines: string[]): Hit[] {
   });
 }
 
+/** A call that hands out memory in a state safe Rust never allows. Memory read before it is set is undefined
+ *  behaviour whatever the comment says; a reinterpreted or zero-filled value is sound for some types only. Pure. */
+export function rustMemory(l: string): boolean | "partial" {
+  const c = rustCode(l);
+  if (/\bfn\s+(transmute|zeroed|uninitialized)\b/.test(c)) return false;
+  if (/\bmem::uninitialized\s*(::<[^>(]*>)?\(\)|\buninit\(\)\s*\.\s*assume_init\(\)/.test(c)) return true;
+  if (/\btransmute(_copy)?\s*(::<[^(]*>)?\(/.test(c)) return "partial";
+  // A zero-filled C struct handed to the operating system to fill in is how those calls are made (field test: 50 of
+  // 55 zeroed calls in one project). The type is named in capitals or comes from a system crate.
+  return /\bmem::zeroed\s*(::<[^>(]*>)?\(\)/.test(c) && !/:\s*(\w+::)*[A-Z][A-Z0-9_]{2,}\b|zeroed::<(\w+::)*[A-Z][A-Z0-9_]{2,}>|\b(libc|winapi|windows(_sys)?|nix)::|\bsockaddr|\bsigaction|\btermios|\bstat\b/.test(c) ? "partial" : false;
+}
+
+/** A public `unsafe fn` whose doc comment has no Safety section: callers are told nothing about what they must
+ *  guarantee. The first one in a file is reported. Pure. */
+export function rustUnsafeFn(lines: string[]): Hit[] {
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^\s*pub\s+(const\s+)?unsafe\s+(extern\s+""\s+)?fn\s+\w+/.test(rustCode(lines[i]))) continue;
+    let j = i - 1, doc = "";
+    for (; j >= 0 && /^\s*(\/\/|#!?\[|\/\*|\*)/.test(lines[j]); j--) doc += lines[j];
+    if (!/safety|sound|invariant|must\b/i.test(doc)) return [i + 1];
+  }
+  return [];
+}
+
+/** Code left unfinished: todo!, unimplemented! and dbg! outside tests. The first two stop the program when reached. Pure. */
+// unimplemented! with a message is a branch the author chose not to support, so only the bare form counts.
+export const rustUnfinished = (l: string): boolean => /\b(todo|dbg)!\s*[(\[{]|\bunimplemented!\s*\(\s*\)/.test(rustCode(l)) && !/^\s*(macro_rules!|\/\/)/.test(l);
+
+/** unwrap or expect inside a request handler: bad input or a failed lookup stops the request with a panic. A lock's
+ *  unwrap is the usual way to pass on a poisoned lock and is not reported. Pure. */
+export function rustPanicInHandler(lines: string[]): Hit[] {
+  return lines.flatMap((l, i): Hit[] => {
+    const c = rustCode(l);
+    if (!/\.(unwrap\(\)|expect\()/.test(c) || /\.(lock|read|write|try_lock)\(\)\s*\.(unwrap\(\)|expect\()/.test(c)) return [];
+    return handlerInputs(lines, i).size ? [i + 1] : [];
+  });
+}
+
+const PATH_CALL = /\.join\(|\b(File::(open|create)|NamedFile::open\w*|(std::)?fs::\w+|Path::new|PathBuf::from|OpenOptions::new\(\)[\w.()\s]*\.open)\(/;
+/** A file path built from a request argument with nothing nearby that keeps it inside a folder. Pure. */
+export function rustPath(lines: string[]): Hit[] {
+  return lines.flatMap((l, i): Hit[] => {
+    const m = PATH_CALL.exec(rustCode(l));
+    if (!m) return [];
+    const inputs = handlerInputs(lines, i);
+    if (!inputs.size) return [];
+    const args = rustCode(l).slice(m.index);
+    if (![...inputs].some((n) => new RegExp(`\\b${n}\\b`).test(args))) return [];
+    // A check that the result stays under the base folder, or that the name has no folders in it.
+    return /canonicalize|starts_with\(|file_name\(\)|sanitiz|components\(\)|strip_prefix\(|contains\(\s*""\s*\)|is_absolute\(\)|\bUuid\b/i.test(lines.slice(Math.max(0, i - 25), i + 9).map(rustCode).join(" ")) ? [] : [i + 1];
+  });
+}
+
+/** File modes anyone on the machine can write to, a mode written as a decimal number (644 is not 0o644), or a
+ *  read-only flag cleared, which on Unix makes the file writable by everyone. Pure. */
+export function rustFileMode(l: string): boolean | "partial" {
+  const c = rustCode(l);
+  if (/\b(from_mode|set_mode|mode)\(\s*0o[0-7]*[2367]\s*\)|\b(from_mode|set_mode)\(\s*[1-9]\d{2,3}\s*\)/.test(c)) return true;
+  return /\.set_readonly\(\s*false\s*\)/.test(c) ? "partial" : false;
+}
+
+/** A std lock guard kept in a variable while the function awaits: other tasks that need the lock wait on a thread
+ *  that is parked, which can stop the whole server. Ends at drop(guard) or the end of the block. Pure. */
+export function rustLockAwait(lines: string[]): Hit[] {
+  return lines.flatMap((l, i): Hit[] => {
+    const m = /\blet\s+(?:mut\s+)?(\w+)\s*(?::[^=]*)?=(?!\s*\*)[^;]*\.(lock|read|write)\(\)\s*\.(unwrap\(\)|expect\(""\))\s*;\s*$/.exec(rustCode(l));
+    if (!m || m[1] === "_") return [];
+    let depth = 0;
+    for (let j = i + 1; j < lines.length && j - i < 80; j++) {
+      const c = rustCode(lines[j]);
+      if (new RegExp(`\\bdrop\\(\\s*${m[1]}\\s*\\)`).test(c)) return [];
+      // An await inside a spawned or nested async block runs elsewhere; one at this level holds the guard.
+      if (depth === 0 && /\.await\b/.test(c) && !/\b(spawn|async\s+move|async\s*\{)/.test(c)) return [{ line: i + 1, status: "partial" }];
+      for (const ch of c) { if (ch === "{") depth++; else if (ch === "}") depth--; }
+      if (depth < 0) return [];
+    }
+    return [];
+  });
+}
+
 /** Checks that stand in for an existing rule's own on .rs files and Cargo.toml. Merged by id in rules/index.ts. */
 export const rustVariants: Record<string, Record<string, Variant>> = {
   "sql.string-built": { ".rs": { fileTest: rustSql } },
@@ -239,6 +319,8 @@ export const rustVariants: Record<string, Record<string, Variant>> = {
   "auth.hardcoded-password": { ".rs": { fileTest: (lines) => fallback(PASSWORD_ENV)(lines).map((n) => ({ line: n as number, status: "partial" as const })) } },
   "jwt.weak-secret": { ".rs": { test: (l) => /\b(En|De)codingKey::from_secret\(\s*&?\s*(b"[^"]*"|"[^"]*"\s*\.\s*(as_ref|as_bytes)\(\))/.test(l) } },
   "log.secret": { ".rs": { fileTest: rustLogSecret } },
+  "path.user-input": { ".rs": { fileTest: rustPath } },
+  "fs.world-writable": { ".rs": { test: rustFileMode } },
   "deps.unpinned-version": { "Cargo.toml": { fileName: /^Cargo\.toml$/, fileTest: cargoAnyVersion } },
   "deps.unsafe-source": { "Cargo.toml": { fileName: /^Cargo\.toml$/, fileTest: cargoGitSource } },
 };
@@ -252,4 +334,30 @@ export const rustRules: Rule[] = [
     note: "Inside unsafe the compiler stops checking memory use, so a wrong assumption becomes a memory bug that safe Rust would have refused. Marked Partial: the block may be sound, and only a reviewer can tell. Reported once per file, at the first such block.",
     unseen: "whether the pointers, lengths and lifetimes used inside the block are what the code assumes",
     extensions: [".rs"], fileTest: rustUnsafe, ...DRAFT },
+  // The rules below take their framework mappings from the rule named for them in rules/extra.ts (LIKE).
+  { id: "rust.memory-unchecked", title: "Memory reinterpreted or used before it is set", status: "gap", severity: "medium", controls: [],
+    fix: "For uninitialised memory, keep the MaybeUninit and call assume_init only after every byte is written. For transmute, use a safe conversion (from_bits, to_ne_bytes, a cast, or a crate that checks layouts). For zeroed, build the value with its fields.",
+    note: "Reading memory that was never written is undefined behaviour for every type, so the compiler may produce anything. A transmute or a zero-filled value is sound for some types only. Marked Partial for those two: it depends on the types involved (CWE-908, CWE-843).",
+    unseen: "whether the two types have the same layout, and whether all-zero bytes are a valid value of the type",
+    extensions: [".rs"], test: rustMemory, ...DRAFT },
+  { id: "rust.unsafe-fn-undocumented", title: "Public unsafe function with no safety section", status: "partial", severity: "low", controls: [],
+    fix: "Add a `# Safety` section to the function's doc comment that says what the caller has to make sure of, or make the function safe by checking those things inside it.",
+    note: "An unsafe function passes its proof duty to every caller. With nothing written down, callers guess, and a wrong guess is a memory bug. Marked Partial: the requirements may be obvious from the name. Reported once per file.",
+    unseen: "what the function assumes about its arguments",
+    extensions: [".rs"], fileTest: rustUnsafeFn, ...DRAFT },
+  { id: "rust.unfinished-code", title: "Unfinished code left in: todo!, unimplemented! or dbg!", status: "partial", severity: "low", controls: [],
+    fix: "Write the missing branch or return an error for it, and remove dbg! calls before the code ships.",
+    note: "todo! and unimplemented! stop the program when that line is reached, and dbg! prints values to the error stream, which may include private data. They are placeholders an author or an agent meant to come back to. Marked Partial: the branch may be unreachable today.",
+    unseen: "whether the line can be reached in production",
+    extensions: [".rs"], test: rustUnfinished, ...DRAFT },
+  { id: "rust.panic-in-handler", title: "Request handler that panics on a failed value", status: "partial", severity: "low", controls: [],
+    fix: "Return the error: use ? with an error type your framework turns into a response, or match on the result and answer 400 or 500 yourself.",
+    note: "unwrap and expect panic when the value is missing or an error. In a handler, a caller can trigger that with bad input: the request dies with no clear answer, and a lock held at the time is left poisoned for every later request. Marked Partial: the value may be one that cannot fail.",
+    unseen: "whether the value can be missing or an error for some request",
+    extensions: [".rs"], fileTest: rustPanicInHandler, ...DRAFT },
+  { id: "rust.lock-held-across-await", title: "Lock held while waiting on an await", status: "partial", severity: "medium", controls: [],
+    fix: "Drop the guard before the await (a smaller block, or drop(guard)), copy out what you need first, or use an async lock such as tokio::sync::Mutex.",
+    note: "A std lock blocks its thread. Held over an await, the task can be parked while other tasks on the same threads wait for the lock, and the server stops answering. Marked Partial: the guard may be released earlier in a way a text check cannot see.",
+    unseen: "whether the guard is still alive when the await runs",
+    extensions: [".rs"], fileTest: rustLockAwait, ...DRAFT },
 ];

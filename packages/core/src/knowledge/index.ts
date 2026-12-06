@@ -6,9 +6,12 @@ import { owaspTop10 } from "./owasp-top10.js";
 import { cra } from "./cra.js";
 import { cweTop25, owaspAgentic, owaspApi, owaspAst, owaspLlm } from "./more.js";
 import type { FrameworkKnowledge, Profile } from "./types.js";
+import { LIKE } from "../rules/extra.js";
 
 export * from "./types.js";
 export const knowledge: FrameworkKnowledge[] = [euAiAct, gdpr, owaspTop10, cra, owaspLlm, cweTop25, owaspAst, owaspApi, owaspAgentic];
+// A rule added beside an older one is explained by the same obligations.
+for (const k of knowledge) for (const o of k.obligations) for (const [id, like] of Object.entries(LIKE)) if (o.rules?.includes(like) && !o.rules.includes(id)) o.rules.push(id);
 export const getKnowledge = (id: FrameworkId) => knowledge.find((k) => k.id === id);
 
 /** Classifier: suggest frameworks with a reason. The user confirms; nothing is auto-applied. */

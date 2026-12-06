@@ -1,0 +1,94 @@
+// Checks added after reading how mature linters cover Python and how teams keep ignore marks honest. Each new rule
+// names an older rule it sits beside (LIKE): it takes that rule's framework mappings and its place in the knowledge
+// lists, so a mapping is written once.
+import type { Rule } from "../types.js";
+
+const DRAFT = { mappedBy: "beta", reviewedAt: "pending" };
+const rule = (r: Omit<Rule, "mappedBy" | "reviewedAt" | "controls">): Rule => ({ ...r, controls: [], ...DRAFT });
+const CODE = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py"];
+
+/** New rule id -> the rule whose mappings it shares. */
+export const LIKE: Record<string, string> = {
+  "http.no-timeout": "llm.no-output-limit",
+  "ssh.host-key-unchecked": "transport.tls-verify-off",
+  "tls.old-version": "crypto.weak-cipher",
+  "fs.temp-file-predictable": "fs.world-writable",
+  "server.binds-all-interfaces": "cloud.network-open",
+  "transport.cleartext-protocol": "transport.plain-http",
+  "authz.assert-as-check": "authz.no-owner-check",
+  "ignore.unused": "ci.scan-cannot-fail",
+  "rust.memory-unchecked": "rust.unsafe-unexplained",
+  "rust.unsafe-fn-undocumented": "rust.unsafe-unexplained",
+  "rust.unfinished-code": "error.empty-catch",
+  "rust.panic-in-handler": "error.empty-catch",
+  "rust.lock-held-across-await": "error.empty-catch",
+};
+
+/** The call that opens on line i, joined until its brackets close (at most 15 lines). One pass over the text. Pure. */
+function callText(lines: string[], i: number, from: number): string {
+  let depth = 0, out = "";
+  for (let j = i; j < lines.length && j - i < 15; j++) {
+    const l = j === i ? lines[j].slice(from) : lines[j];
+    out += " " + l;
+    for (const c of l) { if (c === "(") depth++; else if (c === ")" && --depth <= 0) return out; }
+  }
+  return out;
+}
+/** An HTTP call that waits for ever when the other side stops answering: requests and urlopen have no default
+ *  timeout. A call that passes its options on (**kwargs) may carry one, so it is not reported. Pure. */
+export function noTimeout(lines: string[]): number[] {
+  return lines.flatMap((l, i) => {
+    const m = /\brequests\.(get|post|put|patch|delete|head|options|request)\(|\burlopen\(/.exec(l);
+    if (!m || /^\s*(def|class)\s/.test(l)) return [];
+    const call = callText(lines, i, m.index);
+    return /\btimeout\s*=|\*\*\s*\w+/.test(call) ? [] : [i + 1];
+  });
+}
+
+export const extraRules: Rule[] = [
+  rule({ id: "http.no-timeout", title: "HTTP call with no timeout", status: "gap", severity: "low",
+    fix: "Pass a timeout, for example requests.get(url, timeout=10). Pick a value the caller can wait for, and handle the timeout error.",
+    note: "With no timeout the call waits for as long as the other side stays silent. One slow service can then hold every worker and take the app down with it (CWE-400).",
+    extensions: [".py"], fileTest: noTimeout }),
+  rule({ id: "ssh.host-key-unchecked", title: "SSH host key check turned off", status: "gap", severity: "medium",
+    fix: "Keep the host key check: load known_hosts (or pin the server's key) and use RejectPolicy. In a script, add the key with ssh-keyscan once, review it, and commit it.",
+    note: "The host key is how SSH knows it reached the right server. With the check off, anyone between the two machines can pose as the server and read or change what is sent, including deploy credentials (CWE-295).",
+    extensions: [...CODE, ".sh", ".yml", ".yaml"],
+    test: (l) => /\b(AutoAddPolicy|WarningPolicy)\b|\bStrictHostKeyChecking[= ]+no\b|\bUserKnownHostsFile[= ]+\/dev\/null\b/.test(l) }),
+  rule({ id: "tls.old-version", title: "Old TLS or SSL version allowed", status: "gap", severity: "medium",
+    fix: "Set the lowest version to TLS 1.2 or newer (ssl.TLSVersion.TLSv1_2, minVersion: 'TLSv1.2'), or leave the default, which already is.",
+    note: "SSL 3, TLS 1.0 and TLS 1.1 have known attacks and are switched off in current browsers and libraries. Naming one of them lets a connection be pushed down to it (CWE-326).",
+    extensions: CODE,
+    test: (l) => /\bPROTOCOL_(SSLv2|SSLv3|TLSv1|TLSv1_1)\b|\bTLSVersion\.(SSLv3|TLSv1|TLSv1_1)\b|\bsecureProtocol\s*:\s*["'](SSLv[23]|TLSv1(_1)?)_method["']|\bminVersion\s*:\s*["']TLSv1(\.1)?["']/.test(l) }),
+  rule({ id: "fs.temp-file-predictable", title: "Temporary file with a name others can guess", status: "gap", severity: "low",
+    fix: "Use tempfile.mkstemp, NamedTemporaryFile or TemporaryDirectory, which create the file for you with a random name and private permissions.",
+    note: "Another user on the machine can create the file first, or put a link there, and the program then writes to a place the attacker chose (CWE-377). Marked Partial for a fixed path under /tmp: on a single-user container it is harmless.",
+    unseen: "whether other users or processes can write to the same folder",
+    extensions: [".py"],
+    test: (l) => (/\btempfile\.mktemp\(|\bos\.(tempnam|tmpnam)\(/.test(l) ? true : /\bopen\(\s*f?["']\/(var\/)?tmp\/[^"']*["']\s*,\s*["'][wax]/.test(l) ? "partial" : false) }),
+  rule({ id: "server.binds-all-interfaces", title: "Server listens on every network interface", status: "partial", severity: "low",
+    fix: "Listen on 127.0.0.1 unless other machines must reach the server, and take the address from configuration so production and a laptop can differ.",
+    note: "On 0.0.0.0 the server answers on every network the machine is on, including shared Wi-Fi and a cloud host's public address (CWE-668). Marked Partial: inside a container this is the normal setting, and a firewall or load balancer may be the real edge.",
+    unseen: "whether the machine is reachable from networks you don't trust",
+    extensions: CODE,
+    // An agent's tool server has its own rule (mcp.server-binds-all-interfaces), so it is left to that one.
+    fileTest: (lines) => (/registerTool|McpServer|FastMCP|modelcontextprotocol|@mcp\.tool/.test(lines.join("\n")) ? [] : lines.flatMap((l, i) =>
+      (/\.run\([^)]*\bhost\s*=\s*["']0\.0\.0\.0["']|\.listen\([^)]*["']0\.0\.0\.0["']|\.bind\(\s*\(\s*["'](0\.0\.0\.0)?["']\s*,/.test(l) ? [i + 1] : []))) }),
+  rule({ id: "transport.cleartext-protocol", title: "Telnet or FTP connection", status: "gap", severity: "medium",
+    fix: "Use SSH in place of Telnet, and SFTP or FTP over TLS (ftplib.FTP_TLS) in place of FTP.",
+    note: "Telnet and plain FTP send the password and everything after it as readable text to anyone on the path (CWE-319). Marked Partial for FTP: an anonymous download from a public mirror carries no secret.",
+    unseen: "whether a login or private data is sent over the connection",
+    extensions: [".py"],
+    test: (l) => (/\btelnetlib\.Telnet\(|^\s*from\s+telnetlib\s+import\b/.test(l) ? true : /\bftplib\.FTP\(|^\s*from\s+ftplib\s+import\s+FTP\b(?!_TLS)/.test(l) ? "partial" : false) }),
+  rule({ id: "authz.assert-as-check", title: "Access check written as an assert", status: "gap", severity: "medium",
+    fix: "Use an if that raises (or your framework's permission decorator): if not user.is_admin: raise PermissionDenied.",
+    note: "Python drops every assert when it runs with -O, which some production setups use. The check is then gone and the code under it runs for everyone (CWE-617, CWE-862).",
+    extensions: [".py"],
+    test: (l) => /^\s*assert\s+[^#]*\b(is_admin|is_staff|is_superuser|is_authenticated|is_owner|has_perm\w*|has_role|current_user|request\.user|authori[sz]ed|permissions?)\b/.test(l) }),
+  // Raised inside scan(): it needs to know which marks hid a finding.
+  rule({ id: "ignore.unused", title: "Ignore mark that hides nothing", status: "partial", severity: "low",
+    fix: "Remove the lintsure-ignore comment. If the line still needs one later, the finding will show up and you can decide again.",
+    note: "A mark left behind after the code changed looks like a reviewed exception but covers nothing today, and it will hide the next finding on that line without anyone looking. Marked Partial: the rule it once covered may be switched off in this project's config.",
+    unseen: "whether a rule that is switched off here would have reported the line",
+    extensions: [], test: () => false }),
+];

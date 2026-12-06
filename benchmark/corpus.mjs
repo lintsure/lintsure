@@ -56,7 +56,7 @@ app = Flask(__name__)
 @app.get("/preview")
 def preview():
     return requests.get(request.args["url"]).text
-` }, expect: [{ rule: "ssrf.user-url", file: "app.py", at: "requests.get(request.args" }] },
+` }, expect: [{ rule: "ssrf.user-url", file: "app.py", at: "requests.get(request.args" }, { rule: "http.no-timeout", file: "app.py", at: "requests.get(request.args" }] },
   { name: "jwt alg none accepted", kind: "base", files: { "src/auth.ts": `import jwt from "jsonwebtoken";
 export const read = (t: string) => jwt.verify(t, process.env.JWT_SECRET!, { algorithms: ["HS256", "none"] });
 ` }, expect: [{ rule: "jwt.unverified", file: "src/auth.ts", at: "none" }] },
