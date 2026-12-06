@@ -168,7 +168,9 @@ const SECRET_NAME = /\b(secret|authorization|api_?key|bearer|access_token|refres
 /** A secret, token or password among the values of a print or log macro. Whether it is set, or how long it is, is
  *  safe to log. In a lexer or a model client "token" means a word, so there only the other names count. Pure. */
 export function rustLogSecret(lines: string[]): Hit[] {
-  const wordTokens = /\b(Token(Kind|Type|Stream|Tree)?|Lexer|Tokenizer|tokenize|max_tokens|num_tokens|token_count|input_tokens|output_tokens)\b|\.tokens\(\)/.test(lines.join("\n"));
+  const text = lines.join("\n");
+  const wordTokens = /\b(Token(Kind|Type|Stream|Tree)?|Lexer|Tokenizer|tokenize|max_tokens|num_tokens|token_count|input_tokens|output_tokens)\b/.test(text)
+    || (/\.tokens\(\)/.test(text) && /\b(parser|parsed|lexer|syntax|ast)\b/i.test(text)); // a token list in a file about parsing
   return lines.flatMap((l, i): Hit[] => {
     const m = LOG_MACRO.exec(l);
     if (!m || /\$\w+|\$\(/.test(l)) return []; // a macro definition passes its arguments on, whatever they are named

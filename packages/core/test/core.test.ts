@@ -1038,6 +1038,7 @@ test("CI scans that can't fail, swappable package sources, decode-then-run, pull
   const wf = (steps: string) => scanCannotFail(("jobs:\n  s:\n    steps:\n" + steps).split("\n"));
   assert.deepEqual(wf("      - run: trivy fs . || true"), [4]);
   assert.deepEqual(wf("      - run: checkov -d . --soft-fail"), [4]);
+  assert.deepEqual(wf("      - run: cargo deny check || true"), [4]);
   assert.deepEqual(wf("      - name: Scan\n        uses: aquasecurity/trivy-action@0.28.0\n        continue-on-error: true"), [6]);
   // A scan that can fail, a non-scan step that may fail, and continue-on-error on the step after the scan.
   assert.deepEqual(wf("      - run: trivy fs . --exit-code 1\n      - run: npm run lint || true\n      - name: Upload\n        uses: actions/upload-artifact@v4\n        continue-on-error: true"), []);
@@ -1450,7 +1451,8 @@ test("Rust: each check fires on the bad form and stays quiet on the safe one", a
   assert.deepEqual(R.rustUnsafe(['/// A table of rows.', 'unsafe impl<T: Send> Send for Table<T> {}']), [2]);
   assert.deepEqual(R.rustUnsafe(['#[expect(unsafe_code)]', 'let id = unsafe { libc::getpid() };']), [2]);
   // A parser's tokens are words of source text.
-  assert.equal(on(R.rustLogSecret, 'for token in file.tokens() {\n    println!("{token:?}");\n}'), 0);
+  assert.equal(on(R.rustLogSecret, 'let parsed = parse(src);\nfor token in parsed.tokens() {\n    println!("{token:?}");\n}'), 0);
+  assert.equal(on(R.rustLogSecret, 'for token in store.tokens() {\n    println!("{token:?}");\n}'), 1);
   // Cargo.toml
   assert.equal(on(R.cargoAnyVersion, `[dependencies]\nserde = "1"\nopenssl-sys = "*"\nrand = { version = "*" }\n[package]\nversion = "*"`), 2);
   assert.equal(status(R.cargoGitSource, `[dependencies]\nfoo = { git = "https://github.com/a/foo", branch = "main" }`), "partial");
