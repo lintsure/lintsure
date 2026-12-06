@@ -15,6 +15,8 @@ const SYSTEM_SCHEMA = /^(auth|storage|realtime|extensions|supabase_\w+|pg_\w+|gr
 /** Tables created in this SQL file with no "enable row level security" for them in the same file. Pure. */
 export function tablesWithoutRls(lines: string[], shared?: string): number[] {
   const text = (shared ?? lines.join("\n")).toLowerCase();
+  // A loop that builds the statement for every table covers them all: format('alter table %I enable row level security', t).
+  if (/format\(\s*'[^']*alter\s+table\s+[^']*%[is][^']*enable\s+row\s+level\s+security/.test(text)) return [];
   const out: number[] = [];
   lines.forEach((l, i) => {
     const m = /^\s*create\s+table\s+(if\s+not\s+exists\s+)?([\w."]+)/i.exec(l);

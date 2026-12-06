@@ -121,7 +121,9 @@ export const extraRules: Rule[] = [
     unseen: "whether the machine is reachable from networks you don't trust",
     extensions: CODE,
     // An agent's tool server has its own rule (mcp.server-binds-all-interfaces), so it is left to that one.
+    // A check that a port is free binds and lets go: a listen closed two lines on, or a bind in a file that never serves.
     fileTest: (lines) => (/registerTool|McpServer|FastMCP|modelcontextprotocol|@mcp\.tool/.test(lines.join("\n")) ? [] : lines.flatMap((l, i) =>
+      /\.listen\(/.test(l) && /\.close\(/.test(lines.slice(i, i + 3).join(" ")) || /\.bind\(/.test(l) && !/\.listen\(|\.accept\(|recvfrom|serve_forever/.test(lines.join("\n")) ? [] :
       (/\.run\([^)]*\bhost\s*=\s*["']0\.0\.0\.0["']|\.listen\([^)]*["']0\.0\.0\.0["']|\.bind\(\s*\(\s*["'](0\.0\.0\.0)?["']\s*,/.test(l) ? [i + 1] : []))) }),
   rule({ id: "transport.cleartext-protocol", title: "Telnet or FTP connection", status: "gap", severity: "medium",
     fix: "Use SSH in place of Telnet, and SFTP or FTP over TLS (ftplib.FTP_TLS) in place of FTP.",
@@ -135,7 +137,7 @@ export const extraRules: Rule[] = [
     extensions: [".py"],
     // Under a login or permission decorator the assert only tells the type checker what the decorator already enforced.
     unlessNear: /@[\w.]*\(?(login_required|permission_required|requires_auth|authenticated|user_passes_test)\b|permission_classes/,
-    test: (l) => /^\s*assert\s+[^#]*\b(is_admin|is_staff|is_superuser|is_authenticated|is_owner|has_perm\w*|has_role|current_user|request\.user|authori[sz]ed|permissions?)\b/.test(l) }),
+    test: (l) => !/^\s*assert\s+[\w.]+\s+is\s+not\s+None\s*(,|#|$)/.test(l) && /^\s*assert\s+[^#]*\b(is_admin|is_staff|is_superuser|is_authenticated|is_owner|has_perm\w*|has_role|current_user|request\.user|authori[sz]ed|permissions?)\b/.test(l.replace(/(["'])(?:\.|(?!\1).)*\1/g, '""')) }),
   // Raised inside scan(): it needs to know which marks hid a finding.
   rule({ id: "ignore.unused", title: "Ignore mark that hides nothing", status: "partial", severity: "low",
     fix: "Remove the lintsure-ignore comment. If the line still needs one later, the finding will show up and you can decide again.",

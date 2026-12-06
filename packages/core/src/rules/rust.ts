@@ -56,7 +56,8 @@ export function handlerInputs(lines: string[], i: number): Set<string> {
   if (start < 0 || !/\bfn\s+\w+/.test(lines[start])) return new Set();
   let sig = ""; for (let j = start; j < lines.length && j - start < 12; j++) { sig += " " + lines[j]; if (/\{\s*$/.test(rustCode(lines[j]))) break; }
   const names = [...sig.matchAll(/\b(?:Path|Query|Json|Form)\(\s*\(?([\w\s,]{1,200}?)\)?\s*\)\s*:/g)].flatMap((m) => m[1].split(",").map((x) => x.replace(/\bmut\b/, "").trim()));
-  for (const m of sig.matchAll(/\b(\w+)\s*:\s*(?:[\w:]+::)?(?:Path|Query|Json|Form)\s*</g)) names.push(m[1]);
+  if (/\b(Res|ResMut|Commands|EventReader|EventWriter)\b/.test(sig)) return new Set(); // a game-engine system, not a request handler
+  for (const m of sig.matchAll(/\b(\w+)\s*:\s*(?:[\w:]+::)?(?:Path|Query|Json|Form)\s*<(?!\s*[(&])/g)) names.push(m[1]);
   return new Set(names.filter(Boolean));
 }
 // Gap when a value is named like request data or is one of the handler's request arguments; Partial otherwise.

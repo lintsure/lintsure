@@ -40,7 +40,7 @@ const SBOM = /(^|\/)(sbom|bom)[\w.-]*\.(json|xml|spdx)$|\.(cdx|spdx)(\.json|\.xm
 
 const WORKFLOWS = /(^|\/)\.github\/workflows\//;
 // Event fields anyone can set by opening an issue, pull request or comment, or naming a branch.
-const UNTRUSTED = /\$\{\{\s*github\.(head_ref|event\.(issue|pull_request|comment|review|review_comment|discussion|head_commit|commits|workflow_run)[\w.*[\]]*\.(title|body|message|label|ref|email|name|head_branch))\b/;
+const UNTRUSTED = /\$\{\{\s*github\.(head_ref|event\.(?!pull_request\.base\.)(issue|pull_request|comment|review|review_comment|discussion|head_commit|commits|workflow_run)[\w.*[\]]*\.(title|body|message|label|ref|email|name|head_branch))\b/;
 const BINARY = /\.(exe|dll|so|dylib|jar|class|pyc|o|a|bin|msi|apk)$/i;
 const UPDATER = /^\.github\/dependabot\.ya?ml$|(^|\/)(renovate\.json5?|\.renovaterc(\.json)?)$|^\.github\/renovate\.json5?$/;
 const FIXES = P2("2", "Vulnerabilities fixed without delay");

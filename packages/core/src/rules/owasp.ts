@@ -116,6 +116,17 @@ export function ruleFilesShareAnApprover(lines: string[]): number[] {
   return [at < 0 ? 1 : at + 1];
 }
 /** Agent instruction line: Gap for override, concealment, hidden text or sending secrets out; Partial for download-and-run. Pure. */
+const FILE_CALL = /\b(fs\.(readFile|readFileSync|createReadStream|writeFile|writeFileSync|unlink|unlinkSync)|res\.(sendFile|download)|send_file|send_from_directory|(?<![.\w])open)\s*\(/g;
+/** The arguments of every file call on the line, so request data used elsewhere on it does not count. Pure. */
+export function fileCallArgs(l: string): string {
+  let out = "";
+  for (const m of l.matchAll(FILE_CALL)) {
+    let depth = 0, j = m.index + m[0].length - 1;
+    for (; j < l.length; j++) { if (l[j] === "(") depth++; else if (l[j] === ")" && --depth === 0) break; }
+    out += l.slice(m.index, j + 1) + " ";
+  }
+  return out;
+}
 export function instructionsUnsafe(l: string): boolean | "partial" {
   if (hiddenText(l)) return true;
   if (KEY_FILE_ORDER.test(l) && !/\b(never|do not|don'?t|must not|avoid|without)\b/i.test(l) && !WARNS.test(l.replace(/[`'"]/g, ""))) return true;
@@ -174,7 +185,7 @@ export const owaspRules: Rule[] = [
   rule({ id: "path.user-input", title: "File path built from request data", status: "gap", severity: "high", controls: [A01],
     fix: "Don't pass request values into file paths. Map the request to a known file name, or use path.basename and check the result stays inside the allowed folder.",
     note: "A path like ../../etc/passwd lets someone read or overwrite files outside the folder you meant (path traversal, CWE-22).", extensions: CODE,
-    test: (l) => /\b(fs\.(readFile|readFileSync|createReadStream|writeFile|writeFileSync|unlink|unlinkSync)|res\.(sendFile|download)|send_file|send_from_directory|(?<![.\w])open)\s*\(/.test(l) && USER_INPUT.test(l)
+    test: (l) => /\b(fs\.(readFile|readFileSync|createReadStream|writeFile|writeFileSync|unlink|unlinkSync)|res\.(sendFile|download)|send_file|send_from_directory|(?<![.\w])open)\s*\(/.test(l) && USER_INPUT.test(fileCallArgs(l))
       && !/\bfs\.writeFile(Sync)?\s*\(\s*(?!(req|request|params|query|body|input|args|form|ctx|event|payload|searchParams|user_input)\b)\w+\s*,/.test(l)
       // An in-memory file isn't a path: send_file(io.BytesIO(...), as_attachment=request...) (field-test review).
       && !/\b(send_file|sendFile|download)\s*\(\s*(io\.)?(BytesIO|StringIO)\s*\(|\b(send_file|sendFile)\s*\(\s*Buffer\./.test(l) ? true
@@ -195,7 +206,7 @@ export const owaspRules: Rule[] = [
   rule({ id: "fs.world-writable", title: "File made readable and writable by everyone", status: "gap", severity: "medium", controls: [A01],
     fix: "Use the narrowest permissions that work, for example 0o600 for secrets and 0o644 or 0o755 for public files.",
     note: "Any user or process on the machine can change the file (incorrect permissions, CWE-732).", extensions: [...CODE, ".sh", ".bash", ""],
-    test: (l) => (/\bchmod(Sync)?\s*\([^)]*\b0o?777\b/.test(l) && !/&\s*0o?777\b/.test(l)) || (/(^|[\s;&|])chmod\s+(-\w+\s+)*(0?777|a\+rwx)\b/.test(l) && !/^\s*#/.test(l)),
+    test: (l) => (/\bchmod(Sync)?\s*\([^)]*\b0o?777\b/.test(l) && !/&\s*0o?777\b/.test(l)) || (/(^|[\s;&|])chmod\s+(-\w+\s+)*(0?777|a\+rwx)\b/.test(l) && !/^\s*#|\bgrep\b/.test(l)),
     // Loosening a read-only file so it can be deleted (the rmtree error-handler idiom) leaves nothing behind (0.3.14 review).
     unlessNear: /\brmtree\b|\bos\.(remove|unlink)\(|\bunlink(Sync)?\(/ }),
 
@@ -221,7 +232,8 @@ export const owaspRules: Rule[] = [
   rule({ id: "xml.external-entities", title: "XML parser may load external entities", status: "partial", severity: "high", controls: [A02],
     fix: "Use defusedxml in Python, or turn off entity resolution and DTD loading in your parser.",
     note: "A crafted XML file can read local files or call internal URLs (XML external entities, CWE-611).", extensions: CODE,
-    test: (l) => /resolve_entities\s*=\s*True|\bnoent\s*:\s*true|feature_external_ges\s*,\s*True/.test(l) }),
+    // Read with quoted text blanked: a message that names the setting is not a parser call (0.3.22 review).
+    test: (l) => /resolve_entities\s*=\s*True|\bnoent\s*:\s*true|feature_external_ges\s*,\s*True/.test(l.replace(/(["'])(?:\.|(?!\1).)*\1/g, '""')) }),
 
   // A03 Software Supply Chain Failures
   rule({ id: "deps.unpinned-version", title: "Dependency with no version limit", status: "gap", severity: "medium", controls: [A03],
@@ -245,7 +257,7 @@ export const owaspRules: Rule[] = [
     note: "Agents run these commands on their own, often at startup, with your user's permissions. A changed URL or script runs on every machine that opens the repo (CWE-829, CWE-494).",
     extensions: [".json"], pathMatch: AGENT_CONFIG,
     seenIn: [{ title: "CVE-2025-59536: commands in a cloned repo's Claude Code project settings ran when it was opened (Check Point Research)", url: "https://research.checkpoint.com/2026/rce-and-api-token-exfiltration-through-claude-code-project-files-cve-2025-59536/", expect: ["CVE-2025-59536", "hooks", "Claude Code"] }],
-    test: (l) => RUNS_REMOTE.test(l) }),
+    test: (l) => RUNS_REMOTE.test(l) && !/:\s*"(deny|ask)"\s*,?\s*$/.test(l) }),
   // Instruction files are now code an agent follows: skills, AGENTS.md, CLAUDE.md, Cursor and Copilot rules. A line that
   // tells the agent to drop earlier instructions, hide something from the user, send secrets out, or download and run a
   // script is acted on the next time any agent opens the repo (skill collections spread these widely).
@@ -348,7 +360,9 @@ export const owaspRules: Rule[] = [
     fix: "Build the query from the specific fields you expect, and convert them to the expected types, so operators like $ne or $gt can't be injected.",
     note: "A body such as {\"password\": {\"$ne\": null}} can match any record (NoSQL injection, CWE-943).", extensions: CODE,
     // Also a lookup that takes a secret field straight from the request: { password: req.body.password } accepts {"$ne": null}.
-    test: (l) => /\.(find|findOne|updateOne|updateMany|deleteOne|deleteMany|countDocuments)\(\s*req\.(body|query)\s*\)|\$where\b/.test(l)
+    test: (l) => /\.(find|findOne|updateOne|updateMany|deleteOne|deleteMany|countDocuments)\(\s*req\.(body|query)\s*\)/.test(l)
+      // Not the GraphQL variable of the same name: where: $where, or ($where: SomeInput) (0.3.22 review).
+      || /\$where\b/.test(l) && !/:\s*\$where\b|\$where\s*:\s*\[?[A-Z]/.test(l)
       || /\.(find|findOne|findOneAndUpdate|countDocuments)\(\s*\{[^}]*\b(password|passwd|token|otp|code|secret|apiKey|api_key)\s*:\s*req\.(body|query)\.\w+\s*[,}]/.test(l) }),
 
   // A06 Insecure Design
