@@ -53,7 +53,7 @@ export function noTimeout(lines: string[]): number[] {
 }
 
 const LIST_KEY = /"(allow|deny|ask|allowedTools|disallowedTools|autoApprove)"\s*:/;
-const DESTRUCTIVE = /\b(terraform\s+(destroy|apply)|tofu\s+(destroy|apply)|pulumi\s+(destroy|up)|kubectl\s+delete|helm\s+uninstall|git\s+push\s+(--force|-f)\b|git\s+reset\s+--hard|rm\s+-rf?\b|gh\s+repo\s+delete|dropdb|aws\s+\S+\s+(delete|terminate)[\w-]*|gcloud\s+[\w\s-]*\bdelete|az\s+[\w\s-]*\bdelete)/;
+const DESTRUCTIVE = /\b(terraform\s+(destroy|apply)|tofu\s+(destroy|apply)|pulumi\s+(destroy|up)|kubectl\s+delete|helm\s+uninstall|git\s+push\s+(--force|-f)\b|git\s+reset\s+--hard|rm\s+-rf?\s*(:?\*|\/|~|\$|\.\.|\)|")|gh\s+repo\s+delete|dropdb|aws\s+\S+\s+(delete|terminate)[\w-]*|gcloud\s+[\w\s-]*\bdelete|az\s+[\w\s-]*\bdelete)/;
 /** Agent settings that approve a command up front which deletes or replaces things outside the working copy. Only
  *  the allow lists are read: the same command under deny or ask is the project saying no, or asking first. Pure. */
 export function destructiveAllowed(lines: string[]): number[] {
@@ -62,7 +62,10 @@ export function destructiveAllowed(lines: string[]): number[] {
     let rest = l, hit = false;
     for (;;) {
       const m = LIST_KEY.exec(rest);
-      if (/^(allow|allowedTools|autoApprove)$/.test(key) && DESTRUCTIVE.test(rest.slice(0, m ? m.index : rest.length))) hit = true;
+      // The list ends at its closing bracket: a hook command further down the file is not an allow entry.
+      const seg = rest.slice(0, m ? m.index : rest.length), end = seg.indexOf("]");
+      if (/^(allow|allowedTools|autoApprove)$/.test(key) && DESTRUCTIVE.test(end < 0 ? seg : seg.slice(0, end))) hit = true;
+      if (end >= 0) key = "";
       if (!m) break;
       key = m[1]; rest = rest.slice(m.index + m[0].length);
     }
@@ -75,7 +78,7 @@ export const extraRules: Rule[] = [
     fix: "Take the command out of the allow list, or move it to ask, so a person sees it each time. Let the agent prepare the change (a plan, a pull request) and keep the step that deletes or applies with a person or with CI.",
     note: "A command on the allow list runs with no prompt for everyone who opens the repo with that agent. For a command that deletes infrastructure, rewrites history or removes files, one wrong instruction or a poisoned file is enough, and there is no step where a person could have stopped it (CWE-250, OWASP LLM03 Excessive Agency).",
     unseen: "whether the credentials on the machine can reach anything that matters",
-    extensions: [".json"], pathMatch: /(^|\/)(\.claude\/settings\.json|\.gemini\/settings\.json|\.vscode\/settings\.json)$/, fileTest: destructiveAllowed }),
+    extensions: [".json"], pathMatch: /(^|\/)\.claude\/settings\.json$/, fileTest: destructiveAllowed }), // shortcut: one agent's settings format, add others when their allow lists are tested
   rule({ id: "http.no-timeout", title: "HTTP call with no timeout", status: "gap", severity: "low",
     fix: "Pass a timeout, for example requests.get(url, timeout=10). Pick a value the caller can wait for, and handle the timeout error.",
     note: "With no timeout the call waits for as long as the other side stays silent. One slow service can then hold every worker and take the app down with it (CWE-400).",

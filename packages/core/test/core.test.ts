@@ -1448,6 +1448,8 @@ test("Rust: each check fires on the bad form and stays quiet on the safe one", a
   // A comment above counts when it gives a reason, not when it only says what the code does.
   assert.deepEqual(R.rustUnsafe([`// The buffer stays alive until the call returns.`, `unsafe { one() }`]), []);
   assert.deepEqual(R.rustUnsafe([`// Switch off core dumps for this process.`, `unsafe { one() }`]), [2]);
+  assert.deepEqual(R.rustUnsafe([`// Never null: the caller checked it.`, `unsafe { one() }`]), []);
+  assert.deepEqual(R.rustUnsafe([`// Then send the request and sync the cache.`, `unsafe { one() }`]), [2]);
   assert.deepEqual(R.rustUnsafe([`unsafe impl Send for Handle {}`]), [1]);
   // The note can be the block's first line, or a plain comment above the attribute. A doc comment is not a note.
   assert.deepEqual(R.rustUnsafe(['#[expect(unsafe_code)]', 'unsafe {', '    // SAFETY: the wrapper is repr(transparent).', '    cast(p)', '}']), []);
@@ -1539,9 +1541,11 @@ test("a line another CI linter was told to skip counts as reviewed", async () =>
   const dir = await mkdtemp(join(tmpdir(), "ls-ziz-"));
   try {
     await mkdir(join(dir, ".github", "workflows"), { recursive: true });
-    await writeFile(join(dir, ".github", "workflows", "ci.yml"), ["on: push", "jobs:", "  a:", "    uses: acme/tools/.github/workflows/report.yml@main # zizmor: ignore[unpinned-uses]", "  b:", "    uses: acme/tools/.github/workflows/report.yml@main", "  c:", "    uses: acme/tools/.github/workflows/report.yml@main # zizmor: ignore[template-injection]", ""].join("\n"));
-    // A mark written for a different check does not cover this one.
-    assert.deepEqual((await scan(dir)).findings.filter((f) => f.ruleId === "ci.action-unpinned").map((f) => f.line), [6, 8]);
+    await writeFile(join(dir, ".github", "workflows", "ci.yml"), ["on: push", "jobs:", "  a:", "    uses: acme/tools/.github/workflows/report.yml@main # zizmor: ignore[unpinned-uses]", "  b:", "    uses: acme/tools/.github/workflows/report.yml@main", "  c:", "    uses: acme/tools/.github/workflows/report.yml@main # zizmor: ignore[template-injection]", "  d:", "    steps:", "      - run: ssh -o StrictHostKeyChecking=no deploy@host ./up.sh # zizmor: ignore", ""].join("\n"));
+    // A mark written for a different check does not cover this one, and no workflow mark covers a rule about something else.
+    const marked = (await scan(dir)).findings;
+    assert.deepEqual(marked.filter((f) => f.ruleId === "ci.action-unpinned").map((f) => f.line), [6, 8]);
+    assert.deepEqual(marked.filter((f) => f.ruleId === "ssh.host-key-unchecked").map((f) => f.line), [11]);
   } finally { await rm(dir, { recursive: true }); }
 });
 
@@ -1646,7 +1650,9 @@ test("an ignore mark that hides nothing is reported, one that hides a finding is
     const { destructiveAllowed } = await import("../src/rules/extra.js");
     assert.deepEqual(destructiveAllowed(['"allow": ["Bash(npm test)", "Bash(kubectl delete:*)"],', '"deny": ["Bash(terraform destroy:*)"]']), [1]);
     assert.deepEqual(destructiveAllowed(['{ "permissions": { "deny": ["Bash(rm -rf:*)"], "allow": ["Bash(git push --force:*)"], "ask": ["Bash(terraform apply:*)"] } }']), [1]);
-    assert.deepEqual(destructiveAllowed(['"allow": ["Bash(terraform plan:*)", "Bash(git push:*)", "Bash(rm build.log)"]']), []);
+    assert.deepEqual(destructiveAllowed(['"allow": ["Bash(terraform plan:*)", "Bash(git push:*)", "Bash(rm build.log)", "Bash(rm -rf dist)"]']), []);
+    assert.deepEqual(destructiveAllowed(['"allow": [', '  "Bash(npm test)"', '],', '"hooks": { "Stop": [{ "command": "rm -rf /tmp/cache" }] }']), []);
+    assert.deepEqual(destructiveAllowed(['"allow": ["Bash(rm -rf:*)"]']), [1]);
     // The list is part of the policy code, and a name that is not a call is a config problem.
     const withList = r.policy!.fingerprint;
     await writeFile(join(dir, "lintsure.config.yaml"), ["banned:", '  - "os.system: use subprocess.run with a list"', ""].join("\n"));
