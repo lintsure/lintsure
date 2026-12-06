@@ -1,0 +1,31 @@
+name: docker
+# Builds the image on every change to it, so a broken Dockerfile shows up here. Publishes it to
+# ghcr.io/lintsure/lintsure only on a release tag (v1.2.3 becomes :1.2.3 and :latest).
+on:
+  push:
+    tags: ["v*"]
+    branches: ["**"]
+    paths: [Dockerfile, .dockerignore, .github/workflows/docker.yml]
+permissions:
+  contents: read
+  packages: write
+env:
+  IMAGE: ghcr.io/lintsure/lintsure
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t "$IMAGE:latest" .
+      - name: The CLI in the image runs
+        run: docker run --rm --entrypoint lintsure "$IMAGE:latest" --version
+      # shortcut: amd64 only (Apple silicon runs it emulated), add buildx with arm64 when someone asks.
+      - name: Publish
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag "$IMAGE:latest" "$IMAGE:${GITHUB_REF_NAME#v}"
+          docker push "$IMAGE:${GITHUB_REF_NAME#v}"
+          docker push "$IMAGE:latest"

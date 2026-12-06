@@ -83,6 +83,22 @@ export function mcpConfigUnsafe(lines: string[]): Array<{ line: number; status: 
   return out;
 }
 
+const MCP_SERVERS = /"(mcpServers|servers|context_servers)"\s*:/;
+const MCP_PLAIN_HTTP = /"(url|serverUrl|endpoint)"\s*:\s*"http:\/\/(?!localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0|host\.docker\.internal)/;
+/** MCP config: a token sent to a server over plain HTTP. Reports the line that holds the token. Pure.
+ *  shortcut: takes the server list to be at the top of the file; nested one level deeper, all servers count as one entry. */
+export function mcpTokenOverHttp(lines: string[]): Array<{ line: number; status: "gap" }> {
+  if (!lines.some((l) => MCP_SERVERS.test(l))) return [];
+  // A server entry sits two braces deep, so a line that starts at depth 2 or less begins a new entry.
+  let depth = 0, entry = 0;
+  const entryOf = lines.map((l, i) => { if (depth <= 2) entry = i; depth += (l.match(/\{/g)?.length ?? 0) - (l.match(/\}/g)?.length ?? 0); return entry; });
+  const plain = new Set(lines.flatMap((l, i) => MCP_PLAIN_HTTP.test(l) ? [entryOf[i]] : []));
+  return lines.flatMap((l, i) => plain.has(entryOf[i]) && /"(authorization|[\w-]*(token|api[-_]?key|secret)[\w-]*)"\s*:\s*"[^"]|http:\/\/[^"]*[?&](access_token|token|api[-_]?key|key)=/i.test(l) ? [{ line: i + 1, status: "gap" as const }] : []);
+}
+/** MCP config: a server reached over the old HTTP+SSE transport. Pure. */
+export const mcpLegacySse = (lines: string[]): Array<{ line: number; status: "partial" }> => !lines.some((l) => MCP_SERVERS.test(l)) ? []
+  : lines.flatMap((l, i) => /"(type|transport)"\s*:\s*"sse"|"(url|serverUrl|endpoint)"\s*:\s*"sse:\/\//i.test(l) ? [{ line: i + 1, status: "partial" as const }] : []);
+
 const DOCKERFILE = /^(Dockerfile|Containerfile)|\.Dockerfile$/i;
 const NATIVE = [".java", ".kt", ".swift", ".go", ".dart"];
 // An IV or nonce that is the same for every message: zero bytes or fixed text. Reusing one with the same key breaks
@@ -289,6 +305,18 @@ export const moreRules: Rule[] = [
     extensions: [".json"], pathMatch: AGENT_CONFIG,
     unseen: "Lintsure can't see whether a lockfile or a private registry pins this package somewhere else.",
     fileTest: mcpConfigUnsafe }),
+  rule({ id: "mcp.config-token-over-http", title: "Token sent to an MCP server over plain HTTP", status: "gap", severity: "high", controls: [A04],
+    fix: "Change the server address to https. If the token has already been used over http, replace it with a new one.",
+    note: "Over plain HTTP the token travels as readable text on every request. Anyone on the network path can copy it and call the server as you (CWE-319).",
+    extensions: [".json"], pathMatch: AGENT_CONFIG,
+    unseen: "Lintsure can't see whether a tunnel or a private network carries this connection.",
+    fileTest: mcpTokenOverHttp }),
+  rule({ id: "mcp.config-legacy-sse", title: "MCP server on the old SSE transport", status: "partial", severity: "low", controls: [AST("07", "Update Drift")],
+    fix: 'Use the server\'s streamable HTTP address with "type": "http". If the server only offers SSE, update it.',
+    note: "The MCP specification replaced the HTTP+SSE transport with streamable HTTP in its 2025-03-26 version and marks the old one as deprecated. Clients are dropping it, and a server that still needs it is often an old build.",
+    extensions: [".json"], pathMatch: AGENT_CONFIG,
+    unseen: "Lintsure can't see whether this server offers the newer transport.",
+    fileTest: mcpLegacySse }),
   // The model reads a tool's description before it decides to call the tool, so text there works as an instruction
   // (tool poisoning, first reported for MCP in 2025). Any string in the server file counts: Python tools use the docstring.
   rule({ id: "mcp.tool-description-poisoned", title: "MCP tool description that gives the agent orders", status: "gap", severity: "high", controls: [LLM01, LLM04],
@@ -318,6 +346,12 @@ export const moreRules: Rule[] = [
     extensions: [".md", ".mdc"], pathMatch: SKILL_FILE,
     unseen: "Lintsure can't tell a skill whose stated job is to manage these files, with the user's agreement, from one that changes them on the quiet.",
     test: writesMemory }),
+  // Checked in scan() against .lintsure/skills.json, not line by line: it needs the whole file and the record.
+  rule({ id: "skill.changed-since-recorded", title: "Skill file changed since it was last reviewed", status: "partial", severity: "medium", controls: [AST("01", "Malicious Skills"), AST("02", "Supply Chain Compromise")],
+    fix: "Read the change (git diff shows it). If it is what you expect, run `lintsure skills --record` to make it the reviewed version. If not, put the file back.",
+    note: "A skill is instructions your agent follows with your permissions. A file that differs from the reviewed copy, or was added after it, means the agent may now be following text nobody read (CWE-494).",
+    extensions: [],
+    unseen: "Lintsure can't see who changed the file or why. It only sees that the file differs from the record in .lintsure/skills.json, and that record is a file an agent could edit too." }),
   rule({ id: "skill.unrestricted-shell", title: "Skill is allowed any shell command", status: "partial", severity: "low", controls: [AST("03", "Over-Privileged Skills"), LLM03],
     fix: "List the commands the skill needs, for example `Bash(npm run test:*)`, and leave the rest to the agent's normal permission prompts.",
     note: "With the whole shell allowed, the skill's other limits mean little: any file can be read or changed and anything can be sent out through a command. One poisoned input to the skill then reaches the whole machine.",

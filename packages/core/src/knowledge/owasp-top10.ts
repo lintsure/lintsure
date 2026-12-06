@@ -39,7 +39,7 @@ export const owaspTop10: FrameworkKnowledge = {
       plain: "Whether any dependency version has a published vulnerability, and whether it's maintained. This needs vulnerability advisory data, which Lintsure doesn't download, so use a dependency scanner alongside it.",
       evidence: "Dependency scanner results (for example npm audit, OSV-Scanner or Dependabot) and how alerts are handled." },
     { ref: "A04:2025", title: "Cryptographic Failures", inCode: "yes",
-      rules: ["crypto.weak-password-hash", "crypto.weak-random-token", "crypto.weak-cipher", "jwt.unverified", "transport.plain-http", "transport.tls-verify-off", "secret.in-source", "secret.public-env", "mobile.token-in-plain-storage", "mobile.cleartext-traffic", "jwt.weak-secret", "crypto.unsafe-compare"],
+      rules: ["mcp.config-token-over-http", "crypto.weak-password-hash", "crypto.weak-random-token", "crypto.weak-cipher", "jwt.unverified", "transport.plain-http", "transport.tls-verify-off", "secret.in-source", "secret.public-env", "mobile.token-in-plain-storage", "mobile.cleartext-traffic", "jwt.weak-secret", "crypto.unsafe-compare"],
       plain: "Protect data with sound cryptography: HTTPS everywhere, certificate checks on, strong password hashing, modern ciphers, unpredictable tokens, signed tokens that are verified, and no keys in code.",
       evidence: "Where data is encrypted in transit and at rest, and how keys are stored and rotated." },
     { ref: "A04:2025 (key management)", title: "Key management and encryption at rest", inCode: "no",
@@ -91,5 +91,5 @@ export const owaspTop10: FrameworkKnowledge = {
     "Lintsure reads one line or one file at a time. Data passed through helpers in other files won't be followed, so some problems will be missed.",
     "Saying an app is 'OWASP compliant' isn't meaningful. Describe what was checked and what wasn't.",
   ],
-  checkedOn: "2026-11-08",
+  checkedOn: "2026-12-06",
 };

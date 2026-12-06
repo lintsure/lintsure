@@ -66,10 +66,11 @@ export const gdpr: FrameworkKnowledge = {
       evidence: "The transfer tool used for each non-EU vendor." },
   ],
   watchOut: [
+    "A proposal to change parts of the GDPR (the Digital Omnibus) was still being negotiated in December 2026. Until a final text is adopted, the rules described here apply.",
     "Pseudonymised data, like hashed emails, is still personal data. Only truly anonymous data is out of scope.",
     "An AI model trained on personal data may itself hold personal data. Don't assume it's anonymous.",
     "Analytics and session-replay tools often collect more than you think. Check what each SDK sends.",
     "Legitimate interests is not a free pass. It needs a written balancing test.",
   ],
-  checkedOn: "2026-11-09",
+  checkedOn: "2026-12-06",
 };

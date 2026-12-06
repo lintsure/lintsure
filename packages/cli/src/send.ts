@@ -32,7 +32,7 @@ export async function sendRun(report: Report, path: string, project?: string): P
   const branch = process.env.GITHUB_HEAD_REF || process.env.GITHUB_REF_NAME || git(path, ["rev-parse", "--abbrev-ref", "HEAD"]);
   const body = runPayload(report, { project: project || basename(path), source: ci ? "ci" : "agent", commit: process.env.GITHUB_SHA || git(path, ["rev-parse", "HEAD"]), branch: branch === "HEAD" ? "" : branch });
   try {
-    const r = await fetch(`${api}/api/v1/runs`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "user-agent": `lintsure-cli/${RULES_VERSION}` }, body: JSON.stringify(body), signal: AbortSignal.timeout(15000) });
+    const r = await fetch(`${api}/api/v1/runs`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "user-agent": `lintsure-cli/${RULES_VERSION}` }, body: JSON.stringify(body), redirect: "error", signal: AbortSignal.timeout(15000) });
     if (r.status === 401) return { ok: false, say: "Lintsure didn't accept that API key. Nothing was sent." };
     if (!r.ok) return { ok: false, say: `Couldn't send the summary to Lintsure (HTTP ${r.status}). The scan itself is unaffected.` };
     const d = await r.json().catch(() => ({})) as { unchanged?: boolean };

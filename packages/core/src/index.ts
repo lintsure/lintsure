@@ -7,9 +7,10 @@ import { outsideFor } from "./knowledge/index.js";
 import { MASKED, rules } from "./rules/index.js";
 import type { Finding, FrameworkId, Patch, Report, Severity } from "./types.js";
 import { proposalFor } from "./guidance.js";
-import { applyReview, fingerprint, isOpen } from "./review.js";
+import { applyReview, fingerprint, isOpen, parseSkillRecord, SKILL_TREE, skillHash, SKILLS_RECORD } from "./review.js";
 export * from "./review.js";
 export * from "./verify.js";
+export * from "./answers.js";
 export { toSarif } from "./sarif.js";
 import { buildRecord, type RecordOptions } from "./record.js";
 export * from "./record.js";
@@ -59,7 +60,7 @@ export function nextSteps(r: Report): string[] {
     "Ask a qualified compliance professional to review the results before you rely on them.",
   ].filter(Boolean);
 }
-export const ALL_FRAMEWORKS: FrameworkId[] = ["gdpr", "eu-ai-act", "owasp-top10", "cra", "owasp-llm", "cwe-top25", "owasp-ast", "owasp-api"];
+export const ALL_FRAMEWORKS: FrameworkId[] = ["gdpr", "eu-ai-act", "owasp-top10", "cra", "owasp-llm", "cwe-top25", "owasp-ast", "owasp-api", "owasp-agentic"];
 
 /** Reads the frameworks list from lintsure.config.yaml in the repo root, if there is one.
  *  Lists can be written either way:
@@ -558,6 +559,17 @@ export async function scan(root: string, frameworks: FrameworkId[] = ALL_FRAMEWO
     if (!t) { t = stat(abs).then(async (st) => { if (st.size > MAX_BYTES) return null; const b = await readFile(abs); return b.includes(0) ? null : b.toString("utf8"); }).catch(() => null); cache.set(abs, t); }
     return t;
   };
+  // Skill files against the reviewed record. A file missing from the record counts too: it was added after the review.
+  const skillRule = active.find((r) => r.id === "skill.changed-since-recorded"), skillRecord = skillRule ? parseSkillRecord(await textOf(join(root, SKILLS_RECORD))) : null;
+  if (skillRule && skillRecord) for (const [k, file] of paths.entries()) {
+    if (!SKILL_TREE.test(file) || file.endsWith(".lintsure-backup")) continue;
+    checkPoints++; perRule[skillRule.id] = (perRule[skillRule.id] ?? 0) + 1;
+    const text = await textOf(all[k]);
+    if (text === null || skillRecord[file] === skillHash(text)) continue;
+    const controls = skillRule.controls.filter((c) => frameworks.includes(c.framework));
+    findings.push({ id: "", ruleId: skillRule.id, file, line: 1, status: skillRule.status, severity: skillRule.severity, title: skillRule.title, controls, fix: skillRule.fix, note: skillRule.note,
+      proposal: proposalFor({ file, line: 1, title: skillRule.title, fix: skillRule.fix, note: skillRule.note, controls }), fingerprint: fingerprint(skillRule.id, file, skillHash(text).slice(0, 12)), unseen: skillRule.unseen });
+  }
   // Prefetch only files some reader needs: a rule that applies to it, a shared-file rule, or reachability.
   const needed = all.filter((abs, k) => {
     const ext = extOf(abs), name = basename(abs), file = paths[k];
@@ -811,6 +823,8 @@ function recordLines(r: Report): string[] {
 const HYGIENE_RULES = new Set(["ci.action-unpinned", "repo.no-sbom", "repo.no-security-policy", "repo.no-dependency-updates", "docker.runs-as-root", "docker.image-unpinned", "docker.copies-everything"]);
 export const isHygiene = (f: { ruleId: string }) => HYGIENE_RULES.has(f.ruleId);
 
+// A file name is written inside backticks: a backtick or a line break in it would end the code span and let the name add its own Markdown.
+const mdPath = (s: string) => s.replace(/[\x00-\x1f\x60]/g, "?");
 export function toMarkdown(r: Report): string {
   const hygiene = r.findings.filter(isHygiene);
   const lines = [
@@ -829,7 +843,7 @@ export function toMarkdown(r: Report): string {
   const sorted = [...r.findings].sort((a, b) => rank(a) - rank(b));
   for (const f of sorted) lines.push(
     ...(f === sorted[r.findings.length - hygiene.length] ? [`## Repo hygiene (${hygiene.length})`, "", "Housekeeping for the repo, not flaws in the code. Findings in the code come first.", ""] : []),
-    `### ${f.id} · ${f.status === "gap" ? "Finding" : "Observation"} (${LABEL[f.status]}) · \`${f.file}:${f.line}\`${f.change === "new" ? " · New since baseline" : ""}`, `**${f.title}** · Risk level: ${f.severity}`, "",
+    `### ${f.id} · ${f.status === "gap" ? "Finding" : "Observation"} (${LABEL[f.status]}) · \`${mdPath(f.file)}:${f.line}\`${f.change === "new" ? " · New since baseline" : ""}`, `**${f.title}** · Risk level: ${f.severity}`, "",
     ...(f.accepted ? [acceptedLine(f.accepted), ""] : []),
     ...(f.confirmed ? [`Confirmed as real by ${f.confirmed.by}${f.confirmed.date ? ` on ${f.confirmed.date}` : ""}, after reading the code.${f.confirmed.note ? ` ${f.confirmed.note}` : ""}`, ""] : []),
     `- Rules: ${ctl(f.controls)}`, `- Auditor note: ${f.note}`, ...(f.unseen ? [`- What Lintsure couldn't see: ${f.unseen}`] : []),
@@ -840,7 +854,7 @@ export function toMarkdown(r: Report): string {
     ...(f.patch ? [`Exact change (still needs your approval), line ${f.patch.line}:`, "", "```diff",
       ...(f.patch.old != null ? [`- ${f.patch.old}`] : []), ...f.patch.text.replace(/\n$/, "").split("\n").map((t) => `+ ${t}`), "```", ""] : []),
   );
-  if (r.baseline?.fixed.length) lines.push(`## Fixed since baseline (${r.baseline.fixed.length})`, "", ...r.baseline.fixed.map((x) => `- ${x.ruleId} in \`${x.file}\``), "");
+  if (r.baseline?.fixed.length) lines.push(`## Fixed since baseline (${r.baseline.fixed.length})`, "", ...r.baseline.fixed.map((x) => `- ${x.ruleId} in \`${mdPath(x.file)}\``), "");
   lines.push(`## Met (${r.met.length})`, "", ...r.met.map((m) => `- ${m.title} · ${ctl(m.controls)}`), "");
   lines.push(`## Outside code (${r.outside.length})`, "", "Code can't prove these. They still need to be done before a full review.", "", ...r.outside.map((o) => `- ${o.framework.toUpperCase()} ${o.control} · ${o.title}: ${o.evidence}`), "");
   if (r.notCovered?.length) lines.push("## Not covered", "", "No finding here does not mean no problem here.", "", ...r.notCovered.map((s) => `- ${s}`), "");

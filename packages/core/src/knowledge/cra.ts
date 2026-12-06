@@ -86,5 +86,5 @@ export const cra: FrameworkKnowledge = {
     "Harmonised standards for the Act were still being written in late 2026. Until they're published, there's no ready-made checklist that proves conformity.",
     "A code check covers part of Annex I. It can't show the risk assessment, support period, reporting process or documentation.",
   ],
-  checkedOn: "2026-11-09",
+  checkedOn: "2026-12-06",
 };

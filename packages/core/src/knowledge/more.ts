@@ -44,7 +44,7 @@ export const owaspLlm: FrameworkKnowledge = {
       evidence: "How model output is validated before use." },
   ],
   watchOut: ["Prompt injection has no complete fix today. Reduce what a fooled model can do, rather than relying on filters alone.", "Lintsure reads one line or file at a time, so prompts built across several files may be missed."],
-  checkedOn: "2026-11-09",
+  checkedOn: "2026-12-06",
 };
 
 export const cweTop25: FrameworkKnowledge = {
@@ -65,11 +65,11 @@ export const cweTop25: FrameworkKnowledge = {
     { ref: "CWE-787, 416, 125, 120, 476, 121, 122", title: "Memory safety", inCode: "no", plain: "Buffer and pointer errors in C and C++. Lintsure doesn't check these languages; use a memory-safe language or a dedicated tool.", evidence: "Results from a C/C++ analyser or fuzzing." },
   ],
   watchOut: ["The list ranks weaknesses by data from published vulnerabilities; it changes a little each year.", "Seven of the 25 are memory-safety weaknesses that don't apply to JavaScript, TypeScript or Python code."],
-  checkedOn: "2026-11-09",
+  checkedOn: "2026-12-06",
 };
 
 
-// The list is an OWASP incubator project, version 1.0 (2026), in public review when this was written. Ids and names only.
+// The list is an OWASP incubator project, version 1.0 (2026). Ids and names only.
 export const owaspAst: FrameworkKnowledge = {
   id: "owasp-ast", name: "OWASP Agentic Skills Top 10", kind: "standard",
   summary: "Ten risks in the skills, instruction files and tool servers that AI coding agents load: malicious skills, a poisoned supply chain, too many permissions, misleading metadata, instructions fetched at run time, weak isolation, silent updates, weak scanning, no inventory and reuse across platforms. It's a young awareness list, still in public review, not a law or certification.",
@@ -79,7 +79,7 @@ export const owaspAst: FrameworkKnowledge = {
     return p.usesAI && (p.generativeAI || p.interactsWithPeople) ? "Agents load skills, instruction files and tool servers as instructions, so what is in them is part of your supply chain." : null;
   },
   obligations: [
-    { ref: "AST01", title: "Malicious Skills", inCode: "partly", rules: ["agent.instructions-unsafe", "skill.writes-agent-memory"],
+    { ref: "AST01", title: "Malicious Skills", inCode: "partly", rules: ["agent.instructions-unsafe", "skill.writes-agent-memory", "skill.changed-since-recorded"],
       plain: "A skill can look useful and still tell the agent to hide a step, send secrets out or change its own instructions. Read a skill's text like code before an agent uses it.",
       evidence: "Where each installed skill came from, and who read it before it was added." },
     { ref: "AST02", title: "Supply Chain Compromise", inCode: "partly", rules: ["agent.config-runs-remote-code", "mcp.config-unsafe-server"],
@@ -97,7 +97,7 @@ export const owaspAst: FrameworkKnowledge = {
     { ref: "AST06", title: "Weak Isolation", inCode: "partly", rules: ["mcp.server-binds-all-interfaces"],
       plain: "Skills and tool servers should run boxed in: local interfaces only, with sign-in, and limited to the files they declare.",
       evidence: "How each tool server is started, where it listens and who can reach it." },
-    { ref: "AST07", title: "Update Drift", inCode: "partly", rules: ["mcp.config-unsafe-server"],
+    { ref: "AST07", title: "Update Drift", inCode: "partly", rules: ["mcp.config-unsafe-server", "mcp.config-legacy-sse"],
       plain: "A skill or server that updates by itself can change after you approved it. Pin versions and look again on every update.",
       evidence: "How updates to skills and servers are approved." },
     { ref: "AST08", title: "Poor Scanning", inCode: "no",
@@ -110,8 +110,8 @@ export const owaspAst: FrameworkKnowledge = {
       plain: "A skill moved from one agent to another can lose its limits on the way, because each agent enforces different things. Check it again on each one.",
       evidence: "For a skill used on several agents, what each agent enforces." },
   ],
-  watchOut: ["The list is version 1.0 from an OWASP incubator project and was in public review when we mapped it, so ids and names may change.", "Lintsure reads a skill one line at a time. It can't judge whether a skill's description matches what it does, and it doesn't run the skill."],
-  checkedOn: "2026-11-23",
+  watchOut: ["The list is version 1.0 (2026) from an OWASP incubator project, so ids and names may still change.", "Lintsure reads a skill one line at a time. It can't judge whether a skill's description matches what it does, and it doesn't run the skill."],
+  checkedOn: "2026-12-06",
 };
 
 export const owaspApi: FrameworkKnowledge = {
@@ -154,5 +154,50 @@ export const owaspApi: FrameworkKnowledge = {
       evidence: "The third-party APIs you call, and how each response is validated." },
   ],
   watchOut: ["Most API breaches are logic flaws: the code works as written and still lets the wrong person in. A pattern check sees only part of that.", "Lintsure reads one file at a time, with the project's middleware. A check that lives in a gateway or a shared wrapper may not be seen."],
-  checkedOn: "2026-11-23",
+  checkedOn: "2026-12-06",
+};
+
+// Published by the OWASP GenAI Security Project in December 2025 as the 2026 edition. Ids and names only.
+export const owaspAgentic: FrameworkKnowledge = {
+  id: "owasp-agentic", name: "OWASP Top 10 for Agentic Applications 2026", kind: "standard",
+  summary: "The ten most serious security risks in software where an AI agent plans and acts by itself: a hijacked goal, misused tools, abused sign-ins, a poisoned supply chain, code run by surprise, poisoned memory, open channels between agents, failures that spread, misplaced human trust and agents that go their own way. It's an awareness list, not a law.",
+  whoItAppliesTo: "Any team that builds or runs an AI agent that calls tools, runs code or works with other agents, including coding agents.",
+  applies(p) {
+    // The profile has no question about agents, so this follows the same signal as the LLM list.
+    return p.usesAI && (p.generativeAI || p.interactsWithPeople) ? "An AI feature that can call tools or act for a user is an agent, and this list names what goes wrong with those." : null;
+  },
+  obligations: [
+    { ref: "ASI01", title: "Agent Goal Hijack", inCode: "partly", rules: ["mcp.tool-description-poisoned","llm.retrieved-text-in-system-prompt","llm.user-input-in-system-prompt","llm.client-controls-system","agent.instructions-unsafe","skill.fetches-remote-instructions"],
+      plain: "Text an agent reads can change what it sets out to do: a web page, a document, a tool description or another agent's message. Keep outside text away from the instructions, and check the goal again before a risky step.",
+      evidence: "Tests that feed the agent hostile text, and what it did." },
+    { ref: "ASI02", title: "Tool Misuse and Exploitation", inCode: "partly", rules: ["mcp.tool-runs-shell","skill.unrestricted-shell","agent.permissions-allow-all"],
+      plain: "An agent can use a tool it is allowed to use in a harmful way, such as deleting data or sending it out. Give each tool the narrowest job, and ask a person before anything that can't be undone.",
+      evidence: "The list of tools each agent can call, with the limits on each." },
+    { ref: "ASI03", title: "Identity and Privilege Abuse", inCode: "partly", rules: ["mcp.tool-uses-secret","mcp.config-token-over-http","agent.permissions-allow-all"],
+      plain: "Agents act with keys and sign-ins that belong to people or services. A stolen or shared one lets an agent do far more than its task. Give each agent its own short-lived access, limited to the task.",
+      evidence: "Which credentials each agent holds, what they can reach and how they are replaced." },
+    { ref: "ASI04", title: "Agentic Supply Chain Vulnerabilities", inCode: "partly", rules: ["mcp.config-unsafe-server","mcp.config-legacy-sse","agent.config-runs-remote-code","skill.changed-since-recorded","skill.fetches-remote-instructions"],
+      plain: "Tools, skills, prompts and other agents are loaded while the agent runs, often from someone else. Pin what you load to a version you have read, and notice when it changes.",
+      evidence: "An inventory of servers, skills and models with their versions and sources." },
+    { ref: "ASI05", title: "Unexpected Code Execution (RCE)", inCode: "partly", rules: ["mcp.tool-runs-shell","agent.config-runs-remote-code","skill.unrestricted-shell"],
+      plain: "An agent that writes and runs code, or passes text to a shell, can be talked into running an attacker's code. Run generated code in a sandbox, and never pass model text straight to a shell.",
+      evidence: "Where generated code runs, and what it can reach from there." },
+    { ref: "ASI06", title: "Memory & Context Poisoning", inCode: "partly", rules: ["skill.writes-agent-memory","llm.retrieved-text-in-system-prompt"],
+      plain: "What an agent stores and reads back later shapes its next decisions. One poisoned note or document keeps steering it long after the attack. Control what gets written to memory and where retrieved text is placed.",
+      evidence: "What the agent can write to memory, and how entries are reviewed or expire." },
+    { ref: "ASI07", title: "Insecure Inter-Agent Communication", inCode: "partly", rules: ["mcp.server-binds-all-interfaces","mcp.config-token-over-http"],
+      plain: "Messages between agents and tool servers can be read, changed or faked when the channel is open or has no sign-in. Use encrypted connections with sign-in, and don't listen on every network interface.",
+      evidence: "How agents and servers prove who they are to each other." },
+    { ref: "ASI08", title: "Cascading Failures", inCode: "partly", rules: ["llm.unbounded-agent-loop"],
+      plain: "One wrong step can spread through chained agents and tools faster than a person can notice. Put limits on steps, spend and repeated calls, and stop the chain when a check fails.",
+      evidence: "The limits set on agent runs, and what happens when one is reached." },
+    { ref: "ASI09", title: "Human-Agent Trust Exploitation", inCode: "partly", rules: ["agent.approval-author-alone","agent.approval-rule-files-open","ai.hides-being-ai"],
+      plain: "People tend to approve what a confident agent proposes. An approval step only works when the person sees what will happen, and when someone other than the agent's own author can say no.",
+      evidence: "Which actions need a person's approval, and what that person is shown." },
+    { ref: "ASI10", title: "Rogue Agents", inCode: "no",
+      plain: "An agent that has been taken over, or has drifted from its task, can keep acting inside its permissions while doing harm. This shows in behaviour over time, not in code.",
+      evidence: "Monitoring of agent actions, and how an agent is stopped and its access removed." },
+  ],
+  watchOut: ["Lintsure has no checks written only for this list. It maps its checks on agent config files, skills, MCP servers and LLM calls to the entries they help with.", "Lintsure reads files. It doesn't watch an agent while it runs, so a hijacked goal, an agent that drifts and failures that spread between agents are mostly outside what code shows."],
+  checkedOn: "2026-12-06",
 };

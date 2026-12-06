@@ -26,6 +26,7 @@ export const euAiAct: FrameworkKnowledge = {
     { date: "2026-12-02", what: "New bans on AI that makes non-consensual intimate images or child abuse material. Deadline for older generative systems to mark their output as AI-made." },
     { date: "2027-12-02", what: "High-risk rules apply to uses listed in Annex III (credit, hiring, education and others). Moved later by the 2026 Digital Omnibus." },
     { date: "2028-08-02", what: "High-risk rules apply to AI that is a safety part of products covered by Annex I (machinery, medical devices and others)." },
+    { date: "2030-08-02", what: "High-risk systems that public authorities already use must meet the rules by now." },
   ],
   obligations: [
     { ref: "Art. 4", title: "AI literacy", inCode: "no",
@@ -80,5 +81,5 @@ export const euAiAct: FrameworkKnowledge = {
     "The 2026 Digital Omnibus moved high-risk dates later, but bans and openness duties still apply on their original or earlier dates.",
     "Code can show signals of risk. Only a person can decide the legal tier.",
   ],
-  checkedOn: "2026-11-07",
+  checkedOn: "2026-12-06",
 };

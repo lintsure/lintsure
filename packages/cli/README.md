@@ -25,6 +25,8 @@ Every finding shows the file and line, a suggested fix, a plain note on why it m
 
 In Claude Code, the [plugin](https://github.com/lintsure/plugin) adds guards that work while the agent edits: Drift Guard, Danger Guard, Secret Guard and Loop Guard.
 
+You set Lintsure up once and it stays on: `setup`, `skills`, `plugin` and `hook` each write files that stay, so there is nothing to turn on for a new session. Run `lintsure setup` again after an update, and `lintsure status` to see what is in place.
+
 With Docker: `docker run --rm -v "$PWD:/work" -w /work node:22-slim npx -y lintsure scan`
 
 > **Lintsure is a readiness tool, not an audit, a certification or legal advice.** It checks code only, against our reading of the publicly available text of each framework. Work outside code still has to be done, and a qualified person should review the results before any audit or decision.

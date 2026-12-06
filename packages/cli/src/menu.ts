@@ -75,3 +75,7 @@ export function chooseMany(rows: string[], finish: (picked: number) => string, h
     if (!picked.delete(at)) picked.add(at);
   });
 }
+
+/** Text from the scanned project (a file name, a line of code) with control characters made visible, so it can't
+ *  move the cursor, recolour the terminal or start a new line. */
+export const vis = (s: string) => s.replace(/[\x00-\x08\x0a-\x1f\x7f-\x9f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);

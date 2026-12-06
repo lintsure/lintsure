@@ -141,6 +141,27 @@ assert.ok(execFileSync(process.execPath, [at(".agents/skills/lintsure-rules/rule
 const gone = run("skills", sk, "--undo");
 assert.ok(gone.includes(".claude/skills/lintsure-prelaunch: changed since it was installed") && readFileSync(at(".claude/skills/lintsure-prelaunch/SKILL.md"), "utf8") === "mine" && !existsSync(at(".agents/skills/lintsure-triage")) && !existsSync(at(".agents/skills/lintsure-rules")) && existsSync(at(".agents/skills/lintsure-check/SKILL.md.lintsure-backup")), "undo removes Lintsure's copies and keeps an edited one and the backup");
 rmSync(sk, { recursive: true, force: true });
+// Text from a scanned project never reaches the terminal with control characters in it.
+const { vis } = await import(new URL("../packages/cli/dist/src/menu.js", import.meta.url));
+assert.equal(vis("a\x1b[31mb\nc\td\x07"), "a\\u001b[31mb\\u000ac\td\\u0007", "escape, line break and bell are shown; a tab stays");
+// An MCP entry from another version is named, so a scan can say the agent is behind.
+{
+  const { staleMcp } = await import(new URL("../packages/cli/dist/src/agents.js", import.meta.url));
+  const old = mkdtempSync(join(tmpdir(), "lintsure-old-"));
+  writeFileSync(join(old, ".mcp.json"), '{ "mcpServers": { "lintsure": { "command": "npx", "args": ["-y", "@lintsure/mcp@0.0.1"] } } }');
+  const home = mkdtempSync(join(tmpdir(), "lintsure-home-"));
+  writeFileSync(join(home, ".claude.json"), JSON.stringify({ projects: { x: { mcpServers: { lintsure: { args: ["@lintsure/mcp@0.0.3"] } } } }, mcpServers: { lintsure: { args: ["-y", "@lintsure/mcp@0.0.2"] } } }));
+  assert.deepEqual(await staleMcp(old, home), ["Claude Code (0.0.1)", "Grok Build (0.0.1)", "Claude Code, set up for every project (0.0.2)"]);
+}
+// The MCP tools as commands: same text, and a wrong name or answer exits 2.
+assert.match(run("explain", "pii.logged"), /Personal data written to logs[\s\S]*Call it real only when all of these hold:/);
+assert.match(run("explain", "gdpr"), /^# GDPR/);
+assert.match(run("plan", "users upload a profile picture"), /upload\.unrestricted/);
+assert.match(run("classify"), /euUsers: /);
+assert.match(run("classify", '{"digitalProductEU":true}'), /CRA|Cyber Resilience/);
+assert.match(run("classify", "digitalProductEU=yes", "usesAI=no"), /CRA|Cyber Resilience/, "plain answers work in any shell");
+assert.match(run("explain", "owasp-agentic"), /ASI01/);
+for (const bad of [["explain", "no.such-rule"], ["classify", '{"x":1}'], ["plan"]]) assert.equal(spawnSync(process.execPath, [CLI, ...bad]).status, 2, bad.join(" "));
 // lintsure fix: shows the exact change first, writes it with --yes, keeps the original, and scans again.
 const fx = mkdtempSync(join(tmpdir(), "ls-fix-")), fxFile = join(fx, "src/agent.ts");
 mkdirSync(join(fx, "src")); writeFileSync(join(fx, "package.json"), "{}\n");
