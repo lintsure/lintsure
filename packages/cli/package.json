@@ -1,7 +1,7 @@
 {
   "name": "lintsure",
-  "version": "0.3.20",
-  "description": "Keep your AI coding agents on track: checks the code Claude Code, Grok Build and Codex write for secrets, open databases and unsafe patterns, mapped to OWASP, GDPR and the EU AI Act. Runs locally. Not an audit or legal advice.",
+  "version": "0.3.21",
+  "description": "Keep your AI coding agents on track and in context: holds Claude Code, Grok Build, Codex and Gemini CLI to your project rules, and checks the code they write for secrets, open databases and unsafe patterns, mapped to OWASP, CWE, GDPR and the EU AI Act. Runs locally. Not an audit or legal advice.",
   "license": "Apache-2.0",
   "type": "module",
   "bin": {
@@ -14,7 +14,7 @@
     "LICENSE"
   ],
   "dependencies": {
-    "@lintsure/core": "0.3.20"
+    "@lintsure/core": "0.3.21"
   },
   "author": "Lintsure <hello@lintsure.com>",
   "homepage": "https://lintsure.com/docs",
@@ -34,19 +34,34 @@
   },
   "keywords": [
     "ai-agents",
+    "ai-coding-agents",
+    "ai-agent-rules",
+    "agent-rules",
+    "agent-context",
+    "agent-monitoring",
     "claude-code",
     "grok-build",
     "codex",
+    "gemini-cli",
     "coding-agent",
     "guardrails",
+    "code-checker",
+    "code-check",
+    "lint",
+    "linter",
+    "code-security",
     "security",
     "secrets",
+    "sast",
+    "static-analysis",
+    "ai-generated-code",
     "supabase",
     "owasp",
+    "cwe",
     "gdpr",
     "eu-ai-act",
     "mcp",
-    "static-analysis"
+    "cli"
   ],
   "scripts": {
     "prepublishOnly": "cd ../.. && npm test"

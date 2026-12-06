@@ -1,7 +1,7 @@
 {
   "name": "@lintsure/core",
-  "version": "0.3.20",
-  "description": "Lintsure engine: rules, framework knowledge and reports for readiness checks of AI-written code. Not an audit or legal advice.",
+  "version": "0.3.21",
+  "description": "Lintsure engine: the rules, framework knowledge and reports behind Lintsure's checks of AI-written code, mapped to OWASP, CWE, GDPR and the EU AI Act. Not an audit or legal advice.",
   "license": "Apache-2.0",
   "type": "module",
   "main": "dist/src/index.js",
@@ -29,11 +29,21 @@
     "access": "public"
   },
   "keywords": [
-    "compliance",
+    "ai-coding-agents",
+    "ai-generated-code",
+    "code-checker",
+    "code-security",
+    "rules-engine",
+    "linter",
+    "sast",
+    "static-analysis",
+    "security",
+    "guardrails",
+    "owasp",
+    "cwe",
     "gdpr",
     "eu-ai-act",
     "mcp",
-    "static-analysis",
     "readiness"
   ],
   "scripts": {
