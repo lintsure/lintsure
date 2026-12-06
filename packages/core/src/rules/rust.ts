@@ -55,7 +55,7 @@ export function handlerInputs(lines: string[], i: number): Set<string> {
   let start = i; for (; start >= 0 && i - start < 60 && !/\bfn\s+\w+/.test(lines[start]); start--);
   if (start < 0 || !/\bfn\s+\w+/.test(lines[start])) return new Set();
   let sig = ""; for (let j = start; j < lines.length && j - start < 12; j++) { sig += " " + lines[j]; if (/\{\s*$/.test(rustCode(lines[j]))) break; }
-  const names = [...sig.matchAll(/\b(?:Path|Query|Json|Form)\(\s*\(?((?:(?:mut\s+)?\w+\s*,?\s*)+)\)?\s*\)\s*:/g)].flatMap((m) => m[1].split(",").map((x) => x.replace(/\bmut\b/, "").trim()));
+  const names = [...sig.matchAll(/\b(?:Path|Query|Json|Form)\(\s*\(?([\w\s,]{1,200}?)\)?\s*\)\s*:/g)].flatMap((m) => m[1].split(",").map((x) => x.replace(/\bmut\b/, "").trim()));
   for (const m of sig.matchAll(/\b(\w+)\s*:\s*(?:[\w:]+::)?(?:Path|Query|Json|Form)\s*</g)) names.push(m[1]);
   return new Set(names.filter(Boolean));
 }
@@ -186,7 +186,7 @@ export function rustLogSecret(lines: string[]): Hit[] {
 export function rustUnsafe(lines: string[]): Hit[] {
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
-    if (/^\s*(\/\/|\*|\/\*)/.test(l) || !/\bunsafe\s*\{|\bunsafe\s+impl\b/.test(rustCode(l))) continue;
+    if (/^\s*(\/\/|\/\*)/.test(l) || !/\bunsafe\s*\{|\bunsafe\s+impl\b/.test(rustCode(l))) continue;
     // Setting an environment variable is unsafe since the 2024 edition because of threads, not memory.
     if (/\benv::(set_var|remove_var)\b|\bdotenv\w*\b/.test(lines.slice(i, i + 3).join(" "))) continue;
     if (/safety|sound|invariant/i.test(lines.slice(Math.max(0, i - 6), i + 1).filter((x) => /\/\/|\/\*|^\s*\*/.test(x)).join(" "))) continue;

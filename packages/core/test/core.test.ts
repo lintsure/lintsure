@@ -1385,9 +1385,10 @@ test("Rust: each check fires on the bad form and stays quiet on the safe one", a
   assert.equal(status(R.rustSql, `let q = "SELECT * FROM t WHERE k = '".to_owned() + &request_key;`), "partial");
   assert.equal(on(R.rustSql, `let q = format!("SELECT {COLUMNS} FROM {table} WHERE id = $1");`), 0);
   assert.equal(on(R.rustSql, `return Err(anyhow!(format!("SELECT failed FROM {}", name)));`), 0);
-  assert.equal(on(R.rustSql, `let m = format!("No active or archived session found matching '{target}'.");`), 0);
+  assert.equal(on(R.rustSql, `let m = format!("Nothing saved or open goes by the name '{label}'.");`), 0);
   assert.equal(on(R.rustSql, `query(AssertSqlSafe(format!("DELETE FROM {t} WHERE v = {}", version)))`), 0);
   assert.equal(status(R.rustSql, `clause.push_str(&format!(" AND name = '{}'", name));`), "partial");
+  { const t = Date.now(); R.handlerInputs(["fn f(Json(" + "a".repeat(5000) + ")) {", "x"], 1); assert.ok(Date.now() - t < 200, "linear time on a long name"); }
   // Shell: only a shell with -c and a built command. Command::new(program).arg(value) runs no shell.
   assert.equal(status(R.rustShell, `Command::new("sh")\n  .arg("-c")\n  .arg(format!("convert {} out.png", params.file))\n  .output();`), "gap");
   assert.equal(status(R.rustShell, `Command::new("cmd").args(["/C", &script]).status();`), "partial");
@@ -1411,14 +1412,14 @@ test("Rust: each check fires on the bad form and stays quiet on the safe one", a
   assert.equal(status(R.rustPasswordHash, `let digest = md5::compute(password.as_bytes());`), "gap");
   assert.equal(status(R.rustPasswordHash, `let mut h = Sha256::new();\nh.update(password);`), "partial");
   assert.equal(on(R.rustPasswordHash, `let etag = md5::compute(&file_bytes);`), 0);
-  assert.equal(on(R.rustPasswordHash, `let ciphertext_hash = Sha256::digest(ciphertext);\nlet p = passphrase.len();`), 0);
+  assert.equal(on(R.rustPasswordHash, `let sealed_sum = Sha256::digest(sealed);\nlet n = passphrase.len();`), 0);
   assert.equal(on(R.rustPasswordHash, `let mut ctx = Sha1::new();\nctx.update(password);\nctx.update(scramble);`), 0);
   // Secrets written in the code.
   assert.equal(on(R.rustDefaultSecret, `let s = env::var("JWT_SECRET").unwrap_or_else(|_| "dev-secret-key".to_string());`), 1);
   assert.equal(on(R.rustDefaultSecret, `let s = env::var("JWT_SECRET")\n    .unwrap_or("change-me-please".into());`), 1);
   assert.equal(on(R.rustDefaultSecret, `const JWT_SECRET: &[u8] = b"my-signing-key-1";`), 1);
   assert.equal(on(R.rustDefaultSecret, `let s = env::var("JWT_SECRET").expect("JWT_SECRET must be set");`), 0);
-  for (const name of [`const AWS_SECRET_ACCESS_KEY: &str = "AWS_SECRET_ACCESS_KEY";`, `const SECRET_GROUP: &str = "secret";`, `const DUMMY_SECRET: &str = "local-aws-secret";`, `const LOCAL_SECRETS_FILENAME: &str = "local.age";`])
+  for (const name of [`const AWS_SECRET_ACCESS_KEY: &str = "AWS_SECRET_ACCESS_KEY";`, `const KIND_SECRET: &str = "secret";`, `const DUMMY_SECRET: &str = "placeholder-value";`, `const SECRETS_FILE_SECRET: &str = "vault.bin";`])
     assert.equal(on(R.rustDefaultSecret, name), 0, name);
   assert.equal(status(R.rustDefaultSecret, `let cipher = Aes256Gcm::new_from_slice(&[0; 32]).unwrap();`), "partial");
   assert.equal(status(R.rustDefaultSecret, `let key_bytes = [3; 32];`), "partial");
@@ -1434,9 +1435,9 @@ test("Rust: each check fires on the bad form and stays quiet on the safe one", a
   assert.equal(on(R.rustLogSecret, `dbg!(&password);`), 1);
   assert.equal(on(R.rustLogSecret, `info!("signed in with {api_key}");`), 1);
   assert.equal(on(R.rustLogSecret, `println!("password={} for {}", masked, user);`), 0);
-  assert.equal(on(R.rustLogSecret, `eprintln!("API key configured - {}", safe_format_key(&api_key));`), 0);
+  assert.equal(on(R.rustLogSecret, `eprintln!("key in use: {}", mask_key(&api_key));`), 0);
   assert.equal(on(R.rustLogSecret, `debug!("token present: {}", token.is_some());`), 0);
-  assert.equal(on(R.rustLogSecret, `($($token:tt)*) => (::log::debug!($($token)*);)`), 0);
+  assert.equal(on(R.rustLogSecret, `($($token:tt)*) => { log::trace!($($token)*) };`), 0);
   assert.equal(on(R.rustLogSecret, `enum TokenKind { Ident }\nfn f() { println!("{:?}", token); }`), 0);
   // unsafe: the first block in a file with nothing written about why it is sound.
   assert.deepEqual(R.rustUnsafe([`fn a() {`, `  unsafe { one() }`, `  unsafe { two() }`, `}`]), [2]);
@@ -1467,6 +1468,7 @@ test("Rust: a scan reads .rs and Cargo.toml, skips unit tests and target/, and k
     `async fn user(Path(id): Path<String>, pool: &Pool) {`,
     `    let q = format!("SELECT * FROM users WHERE id = '{}'", id);`,
     `    let c = reqwest::Client::builder().danger_accept_invalid_certs(true).build();`,
+    `    *slot = reqwest::Client::builder().danger_accept_invalid_hostnames(true).build();`,
     `}`,
     `#[cfg(test)]`,
     `mod tests {`,
@@ -1475,10 +1477,14 @@ test("Rust: a scan reads .rs and Cargo.toml, skips unit tests and target/, and k
   await writeFile(join(dir, "target", "debug", "gen.rs"), `fn g() { let c = b.danger_accept_invalid_certs(true); }\n`);
   const r = await scan(dir);
   const got = r.findings.map((f) => `${f.ruleId}@${f.file}:${f.line}:${f.status}`);
-  for (const want of ["secret.in-source@src/main.rs:1:gap", "sql.string-built@src/main.rs:3:gap", "transport.tls-verify-off@src/main.rs:4:gap", "deps.unpinned-version@Cargo.toml:4:gap", "deps.unsafe-source@Cargo.toml:5:partial"])
+  for (const want of ["secret.in-source@src/main.rs:1:gap", "sql.string-built@src/main.rs:3:gap", "transport.tls-verify-off@src/main.rs:4:gap", "transport.tls-verify-off@src/main.rs:5:gap", "deps.unpinned-version@Cargo.toml:4:gap", "deps.unsafe-source@Cargo.toml:5:partial"])
     assert.ok(got.includes(want), `${want} missing from ${got.join(", ")}`);
-  assert.ok(!got.some((g) => g.includes("main.rs:8") || g.includes("target/")), got.join(", "));
+  assert.ok(!got.some((g) => g.includes("main.rs:9") || g.includes("target/")), got.join(", "));
   assert.equal(r.thinCoverage, undefined);
+  // A tests folder inside a workspace crate named like a route folder is still tests.
+  const { isNonShipping } = await import("../src/index.js");
+  assert.equal(isNonShipping("crates/api/tests/login.rs"), true);
+  assert.equal(isNonShipping("crates/api/src/login.rs"), false);
   // The request argument reaching SQL is shown without --all, like the same finding in JavaScript.
   assert.ok((await coreScan(dir)).findings.some((f) => f.ruleId === "sql.string-built"));
 });
@@ -1493,6 +1499,6 @@ test("a project mostly in a language with secret checks only says so, in the not
   const r = await coreScan(dir);
   assert.equal(r.thinCoverage, "Go");
   assert.ok(r.notCovered?.some((l) => l.includes("Most of the code here is Go (3 files)")));
-  assert.ok(nextSteps(r).some((l) => l.includes("Treat the Go code as not checked")));
-  assert.ok(!nextSteps(await coreScan(clean)).some((l) => l.includes("not checked")));
+  assert.ok(nextSteps(r).some((l) => l.includes("Treat the Go code as barely checked")));
+  assert.ok(!nextSteps(await coreScan(clean)).some((l) => l.includes("barely checked")));
 });

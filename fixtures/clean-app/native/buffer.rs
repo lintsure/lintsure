@@ -18,7 +18,7 @@ pub fn tools(name: &str) {
     // No shell: the value is one argument, whatever it holds.
     let _ = Command::new("git").arg(format!("--author={}", name)).output();
     let _ = Command::new("sh").arg("-c").arg("echo ready").output();
-    let _ = format!("No active or archived session found matching '{name}'.");
+    let _ = format!("Nothing saved or open goes by the name '{name}'.");
     let _ = reqwest::Client::builder().danger_accept_invalid_certs(false);
     let _ = tower_http::cors::CorsLayer::permissive();
     let etag = md5::compute(name.as_bytes());

@@ -53,7 +53,7 @@ export function nextSteps(r: Report): string[] {
   for (const f of r.findings) if (f.accepted && !f.accepted.expired) perRule.set(f.ruleId, (perRule.get(f.ruleId) ?? 0) + 1);
   const repeats = [...perRule].filter(([, n]) => n >= 2); // twice is a pattern: the bar teams use before they write a rule down
   return [
-    gaps ? `Review the ${gaps} gap${gaps === 1 ? "" : "s"} and decide how to fix each one. Approve any change before it is made.` : r.thinCoverage ? `No gaps were found, but most of this project is ${r.thinCoverage}, which Lintsure checks for secrets and settings only. Treat the ${r.thinCoverage} code as not checked.` : "No gaps were found by the current rules. Keep checking as the code changes.",
+    gaps ? `Review the ${gaps} gap${gaps === 1 ? "" : "s"} and decide how to fix each one. Approve any change before it is made.` : r.thinCoverage ? `No gaps were found, but most of this project is ${r.thinCoverage}, which Lintsure has only a few checks for. Treat the ${r.thinCoverage} code as barely checked.` : "No gaps were found by the current rules. Keep checking as the code changes.",
     partial ? `Check the ${partial} partial finding${partial === 1 ? "" : "s"}: each depends on context only you can confirm.` : "",
     `Work through the ${r.outside.length} item${r.outside.length === 1 ? "" : "s"} that live outside code. Code checks alone are not enough for a full review.`,
     ...repeats.map(([rule, n]) => `You have accepted ${rule} ${n} times. If it never applies to this project, say so once in lintsure.config.yaml (under rules, or an ignore path) and keep the reason there.`),
@@ -198,7 +198,7 @@ export function isNonShipping(file: string): boolean {
   // Shell scripts in scripts/ are often the installer people run (curl ... | sh): those still count.
   if (/\.(sh|bash|zsh|ps1)$/i.test(file) && !/(^|\/)(tests?|__tests__|e2e|fixtures?|examples?|demos?|\.devcontainer)\//i.test(file)) return false;
   // In a monorepo, apps/api/ or packages/app/ is a package that happens to share a route folder's name, not a route root.
-  file = file.replace(/(^|\/)(apps|packages|services)\/(app|api|pages|routes)\//g, "$1$2/_/");
+  file = file.replace(/(^|\/)(apps|packages|services|crates)\/(app|api|pages|routes|server|lib)\//g, "$1$2/_/");
   const live = LIVE_ROOT.exec(file), ns = NS_FOLDER.exec(file);
   if (!live || (ns && ns.index < live.index)) return NON_SHIPPING.test(file);
   // Under a route root every folder is a URL or function name, so only test files (handled above) are skipped.
@@ -403,7 +403,7 @@ const LANGUAGES: Record<string, string> = { ".ts": "TypeScript", ".tsx": "TypeSc
   ".c": "C", ".h": "C", ".cpp": "C++", ".cc": "C++", ".hpp": "C++", ".scala": "Scala", ".ex": "Elixir", ".exs": "Elixir", ".zig": "Zig", ".lua": "Lua", ".pl": "Perl", ".r": "R", ".jl": "Julia", ".hs": "Haskell", ".clj": "Clojure", ".erl": "Erlang" };
 const FULL_LANGUAGES = new Set(["TypeScript", "JavaScript", "Python", "Rust"]);
 const HASH_COMMENTS = new Set([".py", ".rb", ".sh", ".yml", ".yaml", ".toml", ".env"]);
-const C_LIKE = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".java", ".kt", ".swift", ".go", ".rs", ".css", ".scss"]);
+const C_LIKE = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".java", ".kt", ".swift", ".go", ".css", ".scss"]); // not .rs: a line starting with * is a deref assignment there
 
 // Statement window (review step A): formatters split one call over several lines, and a rule that reads one line
 // never sees `logger.info("signup", {` and `email: user.email` together. These are the files where that happens.
@@ -797,7 +797,7 @@ export async function scan(root: string, frameworks: FrameworkId[] = ALL_FRAMEWO
       ...(ignore.length ? [`Ignored by config: ${ignore.join(", ")}.`] : []),
       ...(nonShipping ? [`${nonShipping} test, fixture or tooling file${nonShipping === 1 ? " was" : "s were"} checked only for secrets and agent hooks.`] : []),
       "Each rule reads one file at a time. Data that flows between files, and how the app behaves when it runs, are not checked.",
-      ...(thin ? [`Most of the code here is ${thin.name} (${thin.files} files). Lintsure checks ${thin.name} for secrets and settings only, so no finding there means not checked, not clean.`] : []),
+      ...(thin ? [`Most of the code here is ${thin.name} (${thin.files} files). Lintsure has only a few checks for ${thin.name} (secrets, settings and some encryption and mobile rules), so no finding there means barely checked, not clean.`] : []),
       "JavaScript, TypeScript and Python get every rule. Rust gets a first set: injection, TLS, CORS, secrets, weak crypto and unsafe. Other languages get secret and config checks only.",
     ],
     ...(thin ? { thinCoverage: thin.name } : {}),

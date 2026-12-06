@@ -5,10 +5,10 @@ All notable changes to Lintsure. Also on the website: [lintsure.com/changelog](h
 ## Unreleased
 
 ### Added
-- Rust. Lintsure now reads `.rs` files and `Cargo.toml`. The same rules you know apply, read the Rust way: SQL built with `format!`, a shell started with `-c` and a built command, certificate checks switched off in reqwest, native-tls, openssl or rustls, an open origin with credentials in actix-cors, tower-http, warp or rocket_cors, a password hashed with MD5, SHA-1 or plain SHA-2, weak ciphers, a signing secret or an encryption key written in the code, a fixed nonce, a secret in a print or log macro, and a dependency with no version limit or taken from a git branch.
+- Lintsure now reads Rust: `.rs` files and `Cargo.toml`. The rules you know apply, read the Rust way: SQL built with `format!`, a shell started with `-c` and a built command, certificate checks switched off in reqwest, native-tls, openssl or rustls, an open origin with credentials in actix-cors, tower-http, warp or rocket_cors, a password hashed with MD5, SHA-1 or plain SHA-2, weak ciphers, a signing secret or an encryption key written in the code, a fixed nonce, a secret in a print or log macro, and a dependency with no version limit or taken from a git branch.
 - One new rule, `rust.unsafe-unexplained`: an `unsafe` block with no note on why it is safe. Reported once per file, as Partial.
 - Unit tests inside a source file (`#[cfg(test)]`, `#[test]`) are read like test files: for secrets only.
-- When most of a project is in a language Lintsure checks for secrets and settings only, the result says so. "No gaps" no longer reads as a pass there.
+- When most of a project is in a language Lintsure has only a few checks for, the result says so. "No gaps" no longer reads as a pass there.
 
 ### Changed
 - Cargo's `target` folder is skipped.
