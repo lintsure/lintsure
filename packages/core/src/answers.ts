@@ -10,6 +10,8 @@ import { crossStandardLinks, verifyText } from "./verify.js";
 
 /** One rule in plain words, with what to check before calling a finding real. An unknown id gets a line saying so. */
 export function explainRule(ruleId: string): string {
+  // Built from the project's own config at scan time, so it is not in the rule list.
+  if (ruleId === "project.banned-call") return `Call this project has banned\nThe name and the reason come from the banned list in this project's lintsure.config.yaml. It maps to no standard. The finding's fix line carries the reason the project gave.\n\n${APPROVAL_RULES}`;
   const r = rules.find((x) => x.id === ruleId);
   return r ? `${r.title}\nControls: ${r.controls.map((c) => `${c.framework} ${c.id}`).join(", ")}\nSuggested fix: ${r.fix}\nNote: ${r.note}${(r.seenIn ?? []).map((s) => `\nSeen in a real incident: ${s.title} (${s.url})`).join("")}${crossStandardLinks(r).length ? `\nThe same weakness in other standards: ${crossStandardLinks(r).join(" ")}` : ""}\n\n${verifyText(r.id)}\n\n${APPROVAL_RULES}` : `No rule named ${ruleId}. Rule ids look like "pii.logged"; see lintsure.com/rules.`;
 }

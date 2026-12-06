@@ -186,6 +186,7 @@ export function rustLogSecret(lines: string[]): Hit[] {
 /** `unsafe` with nothing written down about why it is sound: no SAFETY comment on the lines above it or on its own
  *  line. The first one in a file is reported, so a file full of FFI calls is one finding, not a wall of them. Pure. */
 export function rustUnsafe(lines: string[]): Hit[] {
+  const marked: Hit[] = [];
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
     if (/^\s*(\/\/|\/\*)/.test(l) || !/\bunsafe\s*\{|\bunsafe\s+impl\b/.test(rustCode(l))) continue;
@@ -197,9 +198,10 @@ export function rustUnsafe(lines: string[]): Hit[] {
     if (/safety|sound|invariant/i.test(lines.slice(i + 1, i + 3).filter((x) => /^\s*\/\//.test(x)).join(" "))) continue;
     let j = i - 1; while (j >= 0 && /^\s*#!?\[/.test(lines[j])) j--;
     if (j >= 0 && /^\s*\/\/(?!\/)/.test(lines[j])) continue;
-    return [i + 1];
+    marked.push(i + 1);
+    if (!/lintsure-ignore\b/.test(l)) break; // a marked line is dropped by the scan as reviewed, so the search goes on
   }
-  return [];
+  return marked;
 }
 
 const DEP_TABLE = /^\[(workspace\.)?(build-)?dependencies(\.[\w-]+)?\]|^\[target\..+\.(build-)?dependencies(\.[\w-]+)?\]/;
@@ -240,13 +242,16 @@ export function rustMemory(l: string): boolean | "partial" {
 /** A public `unsafe fn` whose doc comment has no Safety section: callers are told nothing about what they must
  *  guarantee. The first one in a file is reported. Pure. */
 export function rustUnsafeFn(lines: string[]): Hit[] {
+  const marked: Hit[] = [];
   for (let i = 0; i < lines.length; i++) {
     if (!/^\s*pub\s+(const\s+)?unsafe\s+(extern\s+""\s+)?fn\s+\w+/.test(rustCode(lines[i]))) continue;
     let j = i - 1, doc = "";
     for (; j >= 0 && /^\s*(\/\/|#!?\[|\/\*|\*)/.test(lines[j]); j--) doc += lines[j];
-    if (!/safety|sound|invariant|must\b/i.test(doc)) return [i + 1];
+    if (/safety|sound|invariant|must\b/i.test(doc)) continue;
+    marked.push(i + 1);
+    if (!/lintsure-ignore\b/.test(lines[i])) break;
   }
-  return [];
+  return marked;
 }
 
 /** Code left unfinished: todo!, unimplemented! and dbg! outside tests. The first two stop the program when reached. Pure. */

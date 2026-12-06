@@ -224,6 +224,9 @@ export function isNonShipping(file: string): boolean {
   return /(^|\/)(tests?|__tests__|__mocks__|mocks?|spec|fixtures?|__fixtures__|e2e|seeds?|seeders|factories|stories|storybook|scripts?)\//i.test(rest) || DEV_FILE.test(rest);
 }
 // Rules that also read test files. Not auth.hardcoded-password: test logins are fake by design (field test, 50 repos).
+// File rules over text someone else may have written (a tool description, a skill, agent settings): a mark inside
+// that text must not hide it.
+const READS_OTHERS_TEXT = /^(mcp|skill|agent)\./;
 // File rules that look for a note in comments, so they are given the comment lines too.
 const READS_COMMENTS = new Set(["rust.unsafe-unexplained", "rust.unsafe-fn-undocumented"]);
 // Once-per-file rules that become one finding when more than five files have them.
@@ -742,14 +745,15 @@ export async function scan(root: string, frameworks: FrameworkId[] = ALL_FRAMEWO
       // The unsafe rule looks for a SAFETY comment, so it keeps comments and drops only test code.
       if (r.fileTest) for (const n of r.fileTest(READS_COMMENTS.has(r.id) ? lines.map((l, i) => (rsTest?.[i] ? "" : l)) : skip && r.id !== "mcp.tool-description-poisoned" ? lines.map((l, i) => (skip[i] || rsTest?.[i] ? "" : l)) : lines, shared.get(r.id), sharedFiles.get(r.id)))
         // A line a person marked with lintsure-ignore is reviewed for file rules too.
-        if (REVIEWED.test(lines[(typeof n === "number" ? n : n.line) - 1] ?? "")) usedMarks.add(`${file}:${typeof n === "number" ? n : n.line}`);
+        if (!READS_OTHERS_TEXT.test(r.id) && REVIEWED.test(lines[(typeof n === "number" ? n : n.line) - 1] ?? "")) usedMarks.add(`${file}:${typeof n === "number" ? n : n.line}`);
         // A file rule's hit on a quoted line in a JSON data file is a stored line too, as for line rules above.
         else if (!(DEV_BRANCH_RULES.has(r.id) && inDevBranch(lines, (typeof n === "number" ? n : n.line) - 1)) && !(ext === ".json" && example[(typeof n === "number" ? n : n.line) - 1])) typeof n === "number" ? add(r, n) : add(r, n.line, n.status);
     }
     if (ran) filesChecked++;
   }
   // A lintsure-ignore that hid nothing in this run. Not judged in a diff run, where most of the file was not looked at.
-  const stale = active.find((r) => r.id === "ignore.unused");
+  // Only when every rule ran: with a framework subset, a mark may cover a rule that was left out.
+  const stale = rules.every((r) => rulesOff.includes(r.id) || active.includes(r)) ? active.find((r) => r.id === "ignore.unused") : undefined;
   if (stale && !opts.changed) perRule[stale.id] = 1;
   if (stale && !opts.changed) for (const [at, text] of marks) if (!usedMarks.has(at)) {
     const file = at.slice(0, at.lastIndexOf(":")), line = +at.slice(at.lastIndexOf(":") + 1);

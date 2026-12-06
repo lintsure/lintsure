@@ -10,7 +10,7 @@ import { standardsForExisting, standardsRules } from "./standards.js";
 import { apiForExisting, apiRules } from "./api.js";
 import { agenticForExisting } from "./agentic.js";
 import { RUST_AS_IS, rustRules, rustVariants } from "./rust.js";
-import { LIKE, extraRules } from "./extra.js";
+import { LIKE, NOT, extraRules } from "./extra.js";
 
 const CODE = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py"];
 // Beta: mapped by us from our own reading of the public texts.
@@ -454,7 +454,7 @@ for (const r of rules) {
 rules.push(...rustRules);
 // Later additions: each takes the framework mappings of the older rule it sits beside.
 rules.push(...extraRules);
-for (const [id, like] of Object.entries(LIKE)) rules.find((r) => r.id === id)!.controls.push(...rules.find((r) => r.id === like)!.controls);
+for (const [id, like] of Object.entries(LIKE)) rules.find((r) => r.id === id)!.controls.push(...rules.find((r) => r.id === like)!.controls.filter((c) => !NOT[id]?.includes(c.framework)));
 
 // Measured on 270 findings reviewed one by one from 139 public repositories (0.3.9). These rules were real in fewer than
 // half of their sampled findings, so they are held back unless --all (show: all) is set, and the report says how many.

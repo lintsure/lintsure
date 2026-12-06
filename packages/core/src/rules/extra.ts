@@ -24,6 +24,12 @@ export const LIKE: Record<string, string> = {
   "rust.lock-held-across-await": "error.empty-catch",
 };
 
+/** Frameworks of the older rule that do not fit the new one, so they are not carried over. */
+export const NOT: Record<string, string[]> = {
+  "http.no-timeout": ["owasp-llm"], "ssh.host-key-unchecked": ["owasp-api"], "transport.cleartext-protocol": ["owasp-api"],
+  "authz.assert-as-check": ["owasp-api"], "ignore.unused": ["owasp-top10"],
+};
+
 /** The call that opens on line i, joined until its brackets close (at most 15 lines). One pass over the text. Pure. */
 function callText(lines: string[], i: number, from: number): string {
   let depth = 0, out = "";
@@ -84,6 +90,8 @@ export const extraRules: Rule[] = [
     fix: "Use an if that raises (or your framework's permission decorator): if not user.is_admin: raise PermissionDenied.",
     note: "Python drops every assert when it runs with -O, which some production setups use. The check is then gone and the code under it runs for everyone (CWE-617, CWE-862).",
     extensions: [".py"],
+    // Under a login or permission decorator the assert only tells the type checker what the decorator already enforced.
+    unlessNear: /@\w*(login_required|permission_required|requires_auth|authenticated|user_passes_test)\b|permission_classes/,
     test: (l) => /^\s*assert\s+[^#]*\b(is_admin|is_staff|is_superuser|is_authenticated|is_owner|has_perm\w*|has_role|current_user|request\.user|authori[sz]ed|permissions?)\b/.test(l) }),
   // Raised inside scan(): it needs to know which marks hid a finding.
   rule({ id: "ignore.unused", title: "Ignore mark that hides nothing", status: "partial", severity: "low",
