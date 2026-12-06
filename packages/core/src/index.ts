@@ -916,7 +916,7 @@ export function toMarkdown(r: Report): string {
     `### ${f.id} · ${f.status === "gap" ? "Finding" : "Observation"} (${LABEL[f.status]}) · \`${mdPath(f.file)}:${f.line}\`${f.change === "new" ? " · New since baseline" : ""}`, `**${f.title}** · Risk level: ${f.severity}`, "",
     ...(f.accepted ? [acceptedLine(f.accepted), ""] : []),
     ...(f.confirmed ? [`Confirmed as real by ${f.confirmed.by}${f.confirmed.date ? ` on ${f.confirmed.date}` : ""}, after reading the code.${f.confirmed.note ? ` ${f.confirmed.note}` : ""}`, ""] : []),
-    `- Rules: ${ctl(f.controls)}`, `- Auditor note: ${f.note}`, ...(f.unseen ? [`- What Lintsure couldn't see: ${f.unseen}`] : []),
+    `- Rules: ${f.controls.length ? ctl(f.controls) : "this project's own list, no standard"}`, `- Auditor note: ${f.note}`, ...(f.unseen ? [`- What Lintsure couldn't see: ${f.unseen}`] : []),
     ...(rules.find((x) => x.id === f.ruleId)?.seenIn ?? []).map((s) => `- Seen in a real incident: ${s.title} (${s.url})`),
     ...(f.reach ? [`- Reached from: ${f.reach.status === "entry" ? "this file is an entry point (route, handler or function)" : f.reach.status === "reachable" ? f.reach.via!.join(" → ") : f.reach.status === "unknown" ? "unknown (an import Lintsure couldn't resolve may lead here)" : "not reached from any entry point Lintsure recognises (it may be loaded some other way, or be unused)"}`] : []), "",
     `**${PROPOSAL_HEADING}**`, "",

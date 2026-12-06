@@ -91,7 +91,7 @@ export const extraRules: Rule[] = [
     note: "Python drops every assert when it runs with -O, which some production setups use. The check is then gone and the code under it runs for everyone (CWE-617, CWE-862).",
     extensions: [".py"],
     // Under a login or permission decorator the assert only tells the type checker what the decorator already enforced.
-    unlessNear: /@\w*(login_required|permission_required|requires_auth|authenticated|user_passes_test)\b|permission_classes/,
+    unlessNear: /@[\w.]*\(?(login_required|permission_required|requires_auth|authenticated|user_passes_test)\b|permission_classes/,
     test: (l) => /^\s*assert\s+[^#]*\b(is_admin|is_staff|is_superuser|is_authenticated|is_owner|has_perm\w*|has_role|current_user|request\.user|authori[sz]ed|permissions?)\b/.test(l) }),
   // Raised inside scan(): it needs to know which marks hid a finding.
   rule({ id: "ignore.unused", title: "Ignore mark that hides nothing", status: "partial", severity: "low",

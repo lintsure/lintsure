@@ -19,8 +19,8 @@ export function proposalFor(f: { file: string; line: number; title: string; fix:
   return {
     where: `${f.file}:${f.line}`,
     what: f.fix,
-    why: `${f.title}. ${f.note} Relates to ${refs(f.controls)}.`,
-    benefit: `Removes this finding from the code side of ${refs(f.controls)}, so it no longer shows up when this file is reviewed. Work outside code may still be needed.`,
+    why: `${f.title}. ${f.note}${f.controls.length ? ` Relates to ${refs(f.controls)}.` : ""}`,
+    benefit: `Removes this finding from ${f.controls.length ? `the code side of ${refs(f.controls)}` : "the report"}, so it no longer shows up when this file is reviewed. Work outside code may still be needed.`,
     needsApproval: true,
   };
 }

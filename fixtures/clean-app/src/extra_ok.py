@@ -20,3 +20,8 @@ def remove_account(request, account):
 
 def serve(app):
     app.run(host="127.0.0.1", port=8000)
+
+@auth.login_required
+def profile(request):
+    assert request.user.is_authenticated  # narrows the type; the decorator did the check
+    return request.user.name
