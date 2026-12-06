@@ -18,6 +18,7 @@ export const LIKE: Record<string, string> = {
   "authz.assert-as-check": "authz.no-owner-check",
   "ignore.unused": "ci.scan-cannot-fail",
   "agent.destructive-command-preapproved": "agent.permissions-allow-all",
+  "ci.agent-can-merge": "agent.approval-author-alone",
   "rust.memory-unchecked": "rust.unsafe-unexplained",
   "rust.unsafe-fn-undocumented": "rust.unsafe-unexplained",
   "rust.unfinished-code": "error.empty-catch",
@@ -73,7 +74,22 @@ export function destructiveAllowed(lines: string[]): number[] {
   });
 }
 
+const AGENT_STEP = /\buses:\s*["']?(anthropics\/claude-code-(base-)?action|openai\/codex-action|google-github-actions\/run-gemini-cli)\b|\b(claude\s+(-p|--print)|codex\s+exec|gemini\s+(-p|--prompt)|aider\s+--(yes|message))\b/;
+const MERGES = /\bgh\s+pr\s+merge\b|\bgh\s+pr\s+review\b[^#\n]*--approve\b|\/pulls\/[^\s"']+\/merge\b|\buses:\s*["']?[\w.-]+\/[\w.-]*(auto-?merge|auto-?approve)[\w.-]*@/i;
+/** A workflow that runs a coding agent and also approves or merges pull requests: the agent's change can land with no
+ *  person in between. Reported at the merge step, once per file. Comment lines are already blank here. Pure. */
+export function agentCanMerge(lines: string[]): { line: number; status: "partial" }[] {
+  if (!lines.some((l) => AGENT_STEP.test(l))) return [];
+  const i = lines.findIndex((l) => MERGES.test(l));
+  return i < 0 ? [] : [{ line: i + 1, status: "partial" }];
+}
+
 export const extraRules: Rule[] = [
+  rule({ id: "ci.agent-can-merge", title: "Workflow runs a coding agent and also approves or merges", status: "partial", severity: "high",
+    fix: "Let the agent open or update the pull request and stop there. Keep approval and merge with a person, or in a separate workflow that runs only after a person's review and uses its own token.",
+    note: "The token that lets an agent push a branch also lets it merge, so 'the agent only opens pull requests' holds only if nothing in the workflow merges. Here the same workflow does both, so a change written from a poisoned issue or file can reach the main branch without anyone reading it (CWE-284, OWASP LLM03 Excessive Agency). Marked Partial: a branch rule that needs a person's approval stops the merge.",
+    unseen: "Lintsure reads this file, not your branch rules. A rule on the branch that needs approval from a person other than the bot covers this.",
+    extensions: [".yml", ".yaml"], pathMatch: /(^|\/)\.github\/workflows\//, fileTest: agentCanMerge }),
   rule({ id: "agent.destructive-command-preapproved", title: "Agent settings approve a destructive command up front", status: "gap", severity: "high",
     fix: "Take the command out of the allow list, or move it to ask, so a person sees it each time. Let the agent prepare the change (a plan, a pull request) and keep the step that deletes or applies with a person or with CI.",
     note: "A command on the allow list runs with no prompt for everyone who opens the repo with that agent. For a command that deletes infrastructure, rewrites history or removes files, one wrong instruction or a poisoned file is enough, and there is no step where a person could have stopped it (CWE-250, OWASP LLM03 Excessive Agency).",

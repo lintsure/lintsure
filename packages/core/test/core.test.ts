@@ -671,7 +671,7 @@ test("policy fingerprint is the same on every OS", async () => {
   // A fixed value, so CI on Linux catches any difference from Windows or macOS (paths, line endings).
   // It moves with every rules version: update it in the release commit.
   const r = await scan(root);
-  assert.equal(r.policy?.fingerprint, "9490-C8C1");
+  assert.equal(r.policy?.fingerprint, "CADD-78D6");
 });
 
 test("env files not ignored: Gap with a secret, Partial with public settings, quiet when ignored or example-only", () => {
@@ -1653,6 +1653,11 @@ test("an ignore mark that hides nothing is reported, one that hides a finding is
     assert.deepEqual(destructiveAllowed(['"allow": ["Bash(terraform plan:*)", "Bash(git push:*)", "Bash(rm build.log)", "Bash(rm -rf dist)"]']), []);
     assert.deepEqual(destructiveAllowed(['"allow": [', '  "Bash(npm test)"', '],', '"hooks": { "Stop": [{ "command": "rm -rf /tmp/cache" }] }']), []);
     assert.deepEqual(destructiveAllowed(['"allow": ["Bash(rm -rf:*)"]']), [1]);
+    // A workflow that merges is fine without an agent, and an agent is fine without a merge.
+    const { agentCanMerge } = await import("../src/rules/extra.js");
+    assert.deepEqual(agentCanMerge(["- uses: openai/codex-action@v1", "- run: gh pr review --approve 12"]), [{ line: 2, status: "partial" }]);
+    assert.deepEqual(agentCanMerge(["- run: npm test", "- run: gh pr merge --auto 12"]), []);
+    assert.deepEqual(agentCanMerge(["- run: claude -p 'triage this issue'", "- run: gh pr comment 12 --body done"]), []);
     // The list is part of the policy code, and a name that is not a call is a config problem.
     const withList = r.policy!.fingerprint;
     await writeFile(join(dir, "lintsure.config.yaml"), ["banned:", '  - "os.system: use subprocess.run with a list"', ""].join("\n"));
