@@ -17,6 +17,7 @@ export const LIKE: Record<string, string> = {
   "transport.cleartext-protocol": "transport.plain-http",
   "authz.assert-as-check": "authz.no-owner-check",
   "ignore.unused": "ci.scan-cannot-fail",
+  "agent.destructive-command-preapproved": "agent.permissions-allow-all",
   "rust.memory-unchecked": "rust.unsafe-unexplained",
   "rust.unsafe-fn-undocumented": "rust.unsafe-unexplained",
   "rust.unfinished-code": "error.empty-catch",
@@ -51,7 +52,30 @@ export function noTimeout(lines: string[]): number[] {
   });
 }
 
+const LIST_KEY = /"(allow|deny|ask|allowedTools|disallowedTools|autoApprove)"\s*:/;
+const DESTRUCTIVE = /\b(terraform\s+(destroy|apply)|tofu\s+(destroy|apply)|pulumi\s+(destroy|up)|kubectl\s+delete|helm\s+uninstall|git\s+push\s+(--force|-f)\b|git\s+reset\s+--hard|rm\s+-rf?\b|gh\s+repo\s+delete|dropdb|aws\s+\S+\s+(delete|terminate)[\w-]*|gcloud\s+[\w\s-]*\bdelete|az\s+[\w\s-]*\bdelete)/;
+/** Agent settings that approve a command up front which deletes or replaces things outside the working copy. Only
+ *  the allow lists are read: the same command under deny or ask is the project saying no, or asking first. Pure. */
+export function destructiveAllowed(lines: string[]): number[] {
+  let key = "";
+  return lines.flatMap((l, i) => {
+    let rest = l, hit = false;
+    for (;;) {
+      const m = LIST_KEY.exec(rest);
+      if (/^(allow|allowedTools|autoApprove)$/.test(key) && DESTRUCTIVE.test(rest.slice(0, m ? m.index : rest.length))) hit = true;
+      if (!m) break;
+      key = m[1]; rest = rest.slice(m.index + m[0].length);
+    }
+    return hit ? [i + 1] : [];
+  });
+}
+
 export const extraRules: Rule[] = [
+  rule({ id: "agent.destructive-command-preapproved", title: "Agent settings approve a destructive command up front", status: "gap", severity: "high",
+    fix: "Take the command out of the allow list, or move it to ask, so a person sees it each time. Let the agent prepare the change (a plan, a pull request) and keep the step that deletes or applies with a person or with CI.",
+    note: "A command on the allow list runs with no prompt for everyone who opens the repo with that agent. For a command that deletes infrastructure, rewrites history or removes files, one wrong instruction or a poisoned file is enough, and there is no step where a person could have stopped it (CWE-250, OWASP LLM03 Excessive Agency).",
+    unseen: "whether the credentials on the machine can reach anything that matters",
+    extensions: [".json"], pathMatch: /(^|\/)(\.claude\/settings\.json|\.gemini\/settings\.json|\.vscode\/settings\.json)$/, fileTest: destructiveAllowed }),
   rule({ id: "http.no-timeout", title: "HTTP call with no timeout", status: "gap", severity: "low",
     fix: "Pass a timeout, for example requests.get(url, timeout=10). Pick a value the caller can wait for, and handle the timeout error.",
     note: "With no timeout the call waits for as long as the other side stays silent. One slow service can then hold every worker and take the app down with it (CWE-400).",

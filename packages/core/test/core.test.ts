@@ -38,7 +38,8 @@ test("known findings stay put", async () => {
     "agent.approval-rule-files-open@.claude/approvals.yml:3",
     "agent.approval-author-alone@.claude/approvals.yml:6",
     "agent.config-runs-remote-code@.claude/settings.json:4",
-    "agent.permissions-allow-all@.claude/settings.json:8",
+    "agent.destructive-command-preapproved@.claude/settings.json:8",
+    "agent.permissions-allow-all@.claude/settings.json:9",
     "skill.changed-since-recorded@.claude/skills/deploy/SKILL.md:1",
     "skill.unrestricted-shell@.claude/skills/deploy/SKILL.md:3",
     "skill.fetches-remote-instructions@.claude/skills/deploy/SKILL.md:6",
@@ -670,7 +671,7 @@ test("policy fingerprint is the same on every OS", async () => {
   // A fixed value, so CI on Linux catches any difference from Windows or macOS (paths, line endings).
   // It moves with every rules version: update it in the release commit.
   const r = await scan(root);
-  assert.equal(r.policy?.fingerprint, "7E19-F9C5");
+  assert.equal(r.policy?.fingerprint, "9490-C8C1");
 });
 
 test("env files not ignored: Gap with a secret, Partial with public settings, quiet when ignored or example-only", () => {
@@ -1444,6 +1445,9 @@ test("Rust: each check fires on the bad form and stays quiet on the safe one", a
   assert.deepEqual(R.rustUnsafe([`fn a() {`, `  unsafe { one() }`, `  unsafe { two() }`, `}`]), [2]);
   assert.deepEqual(R.rustUnsafe([`// SAFETY: len was checked above.`, `unsafe { one() }`]), []);
   assert.deepEqual(R.rustUnsafe([`unsafe { std::env::set_var("A", "b") };`]), []);
+  // A comment above counts when it gives a reason, not when it only says what the code does.
+  assert.deepEqual(R.rustUnsafe([`// The buffer stays alive until the call returns.`, `unsafe { one() }`]), []);
+  assert.deepEqual(R.rustUnsafe([`// Switch off core dumps for this process.`, `unsafe { one() }`]), [2]);
   assert.deepEqual(R.rustUnsafe([`unsafe impl Send for Handle {}`]), [1]);
   // The note can be the block's first line, or a plain comment above the attribute. A doc comment is not a note.
   assert.deepEqual(R.rustUnsafe(['#[expect(unsafe_code)]', 'unsafe {', '    // SAFETY: the wrapper is repr(transparent).', '    cast(p)', '}']), []);
@@ -1535,8 +1539,9 @@ test("a line another CI linter was told to skip counts as reviewed", async () =>
   const dir = await mkdtemp(join(tmpdir(), "ls-ziz-"));
   try {
     await mkdir(join(dir, ".github", "workflows"), { recursive: true });
-    await writeFile(join(dir, ".github", "workflows", "ci.yml"), ["on: push", "jobs:", "  a:", "    uses: acme/tools/.github/workflows/report.yml@main # zizmor: ignore[unpinned-uses]", "  b:", "    uses: acme/tools/.github/workflows/report.yml@main", ""].join("\n"));
-    assert.deepEqual((await scan(dir)).findings.filter((f) => f.ruleId === "ci.action-unpinned").map((f) => f.line), [6]);
+    await writeFile(join(dir, ".github", "workflows", "ci.yml"), ["on: push", "jobs:", "  a:", "    uses: acme/tools/.github/workflows/report.yml@main # zizmor: ignore[unpinned-uses]", "  b:", "    uses: acme/tools/.github/workflows/report.yml@main", "  c:", "    uses: acme/tools/.github/workflows/report.yml@main # zizmor: ignore[template-injection]", ""].join("\n"));
+    // A mark written for a different check does not cover this one.
+    assert.deepEqual((await scan(dir)).findings.filter((f) => f.ruleId === "ci.action-unpinned").map((f) => f.line), [6, 8]);
   } finally { await rm(dir, { recursive: true }); }
 });
 
@@ -1637,6 +1642,11 @@ test("an ignore mark that hides nothing is reported, one that hides a finding is
     assert.match(explainRule("project.banned-call"), /banned list/);
     const { toMarkdown } = await import("../src/index.js");
     assert.doesNotMatch(toMarkdown(r), /Relates to \.|side of ,|Rules: \n/);
+    // Agent settings: a destructive command counts under allow, not under deny or ask, also on one line.
+    const { destructiveAllowed } = await import("../src/rules/extra.js");
+    assert.deepEqual(destructiveAllowed(['"allow": ["Bash(npm test)", "Bash(kubectl delete:*)"],', '"deny": ["Bash(terraform destroy:*)"]']), [1]);
+    assert.deepEqual(destructiveAllowed(['{ "permissions": { "deny": ["Bash(rm -rf:*)"], "allow": ["Bash(git push --force:*)"], "ask": ["Bash(terraform apply:*)"] } }']), [1]);
+    assert.deepEqual(destructiveAllowed(['"allow": ["Bash(terraform plan:*)", "Bash(git push:*)", "Bash(rm build.log)"]']), []);
     // The list is part of the policy code, and a name that is not a call is a config problem.
     const withList = r.policy!.fingerprint;
     await writeFile(join(dir, "lintsure.config.yaml"), ["banned:", '  - "os.system: use subprocess.run with a list"', ""].join("\n"));

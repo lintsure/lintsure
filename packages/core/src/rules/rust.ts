@@ -183,6 +183,7 @@ export function rustLogSecret(lines: string[]): Hit[] {
   });
 }
 
+const UNSAFE_REASON = /\b(safety|sound|invariant|alive|outlives?|lifetime|owns|owned|transfers?|valid|initiali[sz]ed|aligned|non-?null|null|in bounds|within bounds|bounds[- ]checked|checked|guarantee[sd]?|never|always|depends only|exclusive|unique|pinned|intended|Send|Sync)\b/;
 /** `unsafe` with nothing written down about why it is sound: no SAFETY comment on the lines above it or on its own
  *  line. The first one in a file is reported, so a file full of FFI calls is one finding, not a wall of them. Pure. */
 export function rustUnsafe(lines: string[]): Hit[] {
@@ -197,7 +198,10 @@ export function rustUnsafe(lines: string[]): Hit[] {
     // gives the reason without the word. A doc comment describes the item, so it does not count.
     if (/safety|sound|invariant/i.test(lines.slice(i + 1, i + 3).filter((x) => /^\s*\/\//.test(x)).join(" "))) continue;
     let j = i - 1; while (j >= 0 && /^\s*#!?\[/.test(lines[j])) j--;
-    if (j >= 0 && /^\s*\/\/(?!\/)/.test(lines[j])) continue;
+    // Field count: 21 files had such a comment and 13 of them said what the code does, not why it is sound. So the
+    // comment has to give a reason: something that stays alive, is owned, is checked, or holds always or never.
+    let note = ""; for (let k = j; k >= 0 && /^\s*\/\/(?!\/)/.test(lines[k]); k--) note += " " + lines[k];
+    if (UNSAFE_REASON.test(note)) continue;
     marked.push(i + 1);
     if (!/lintsure-ignore\b/.test(l)) break; // a marked line is dropped by the scan as reviewed, so the search goes on
   }

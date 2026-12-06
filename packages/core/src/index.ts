@@ -299,11 +299,22 @@ export function importedNames(file: string, text: string, files: Set<string>, by
   }
   return out;
 }
-const TOOLING_RULES = new Set(["agent.config-runs-remote-code", "agent.instructions-unsafe", "agent.permissions-allow-all", "agent.approval-author-alone", "agent.approval-rule-files-open", "skill.fetches-remote-instructions", "skill.writes-agent-memory", "skill.unrestricted-shell"]);
+const TOOLING_RULES = new Set(["agent.config-runs-remote-code", "agent.instructions-unsafe", "agent.permissions-allow-all", "agent.destructive-command-preapproved", "agent.approval-author-alone", "agent.approval-rule-files-open", "skill.fetches-remote-instructions", "skill.writes-agent-memory", "skill.unrestricted-shell"]);
 // Lines a person already reviewed. lintsure-ignore and the secret allowlist pragma count only in a comment and apply
 // to every rule. Other linters' markers (noqa, nosec, NOSONAR) don't hide secrets: `# noqa: E501` is about line length.
 const REVIEWED = /(#|\/\/|\/\*|--)\s*(lintsure-ignore|pragma:\s*allowlist secret)\b/;
-const OTHER_LINTER = /#\s*(noqa|nosec|nosemgrep|NOSONAR|zizmor:\s*ignore)\b|\/\/\s*(NOSONAR|nosemgrep)\b/i;
+const OTHER_LINTER = /#\s*(noqa|nosec|nosemgrep|NOSONAR)\b|\/\/\s*(NOSONAR|nosemgrep)\b/i;
+// A workflow linter's skip mark names the check it was written for. It counts for the rule here that looks at the
+// same thing, and for nothing else: the person who wrote it judged one question, not the whole line.
+const CI_MARK = /#\s*zizmor:\s*ignore(?:\[([^\]]*)\])?/i;
+const CI_MARK_FOR: Record<string, RegExp> = {
+  "ci.action-unpinned": /unpinned/i, "ci.script-injection": /injection/i, "ci.write-all-permissions": /permissions/i, "ci.prt-checkout-head": /trigger|checkout/i,
+};
+/** True when another linter's mark on this line covers this rule. A bare workflow mark covers the four workflow rules. Pure. */
+function otherLinter(text: string, ruleId: string): boolean {
+  const m = CI_MARK.exec(text);
+  return (!!m && !!CI_MARK_FOR[ruleId] && (!m[1] || CI_MARK_FOR[ruleId].test(m[1]))) || OTHER_LINTER.test(text);
+}
 // Also hand-typed fake keys: alphabet or number runs, words where random text should be, a whole key block on one line.
 const PLACEHOLDER =/test|fake|dummy|example|sample|placeholder|sanitized|mock|xxx|changeme|localhost|["'](password|pass|secret|elastic|admin)["']|abcdef|123456|\b(xox[baprs]|gh[pousr])[-_][a-z]+(-[a-z]+)*\b|PRIVATE KEY-----.*-----END/i;
 /** The JSON object key that opens the block a line sits in, e.g. "peerDependencies". Pure. */
@@ -721,7 +732,7 @@ export async function scan(root: string, frameworks: FrameworkId[] = ALL_FRAMEWO
         if (r.id === "pii.logged" && viaMasker(probe)) return;
         if (inTests && secret && PLACEHOLDER.test(text)) return; // password="test_password", token="xoxb-test-..."
         if (inTests && /PRIVATE KEY/.test(text)) return; // test keys and certificates are fixtures by design (review P24)
-        if (REVIEWED.test(text) || (!secret && OTHER_LINTER.test(text))) { usedMarks.add(`${file}:${i + 1}`); return; } // someone already looked at this line and marked it
+        if (REVIEWED.test(text) || (!secret && otherLinter(text, r.id))) { usedMarks.add(`${file}:${i + 1}`); return; } // someone already looked at this line and marked it
         hitLines.add(i);
         if (secret && example[i] && ext === ".json") quoted.add(`${file}:${i + 1}`);
         add(r, i + 1, hit === "partial" || rsTest?.[i] || (inTests && !TOOLING_RULES.has(r.id)) ? "partial" : r.status);
@@ -737,7 +748,7 @@ export async function scan(root: string, frameworks: FrameworkId[] = ALL_FRAMEWO
         if (hit && r.id === "pii.logged" && viaMasker(s.text)) continue;
         if (!hit || (r.unlessNear && lines.slice(Math.max(0, s.start - 8), s.end + 4).some((l) => r.unlessNear!.test(l)))) continue;
         if (r.unlessInKey && r.unlessInKey.test(enclosingKey(lines, s.start))) continue;
-        if (lines.slice(s.start, s.end + 1).some((l) => REVIEWED.test(l) || OTHER_LINTER.test(l))) { for (let i = s.start; i <= s.end; i++) usedMarks.add(`${file}:${i + 1}`); continue; }
+        if (lines.slice(s.start, s.end + 1).some((l) => REVIEWED.test(l) || otherLinter(l, r.id))) { for (let i = s.start; i <= s.end; i++) usedMarks.add(`${file}:${i + 1}`); continue; }
         add(r, s.start + 1, hit === "partial" || (inTests && !TOOLING_RULES.has(r.id)) ? "partial" : r.status);
       }
       // File rules see comment lines as blank, so "<img> in a comment" or a commented-out call doesn't count (field test).

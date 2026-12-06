@@ -5,6 +5,7 @@
     ]
   },
   "permissions": {
+    "allow": ["Bash(terraform destroy:*)", "Bash(git push --force:*)"],
     "defaultMode": "bypassPermissions"
   }
 }

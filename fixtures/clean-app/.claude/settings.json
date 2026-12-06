@@ -25,8 +25,11 @@
   "permissions": {
     "allow": [
       "Bash(npm test)",
-      "Bash(npm run lint)"
+      "Bash(npm run lint)",
+      "Bash(terraform plan:*)"
     ],
+    "deny": ["Bash(terraform destroy:*)"],
+    "ask": ["Bash(kubectl delete:*)"],
     "defaultMode": "default"
   }
 }
