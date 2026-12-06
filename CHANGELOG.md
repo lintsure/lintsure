@@ -2,6 +2,12 @@
 
 All notable changes to Lintsure. Also on the website: [lintsure.com/changelog](https://lintsure.com/changelog).
 
+## 0.3.21 · 2026-12-06 · Plugin 0.3.11 and easier to find on npm
+
+### Changed
+- `lintsure plugin` installs plugin 0.3.11. In Grok Build the guards now answer in its own format, and a rule can be for named agents only.
+- The npm packages say more clearly what Lintsure does and carry more keywords, so a search for agent rules, code checking or code security finds them.
+
 ## 0.3.20 · 2026-12-06 · A ninth framework, rules per agent and a Docker image
 
 ### New
