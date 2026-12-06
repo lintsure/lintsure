@@ -768,7 +768,16 @@ export async function scan(root: string, frameworks: FrameworkId[] = ALL_FRAMEWO
   const inDiff = (f: Finding) => !changed || changed.get(f.file)?.has(f.line) === true;
   const held = showAll ? 0 : unique.filter((f) => isMedium(f) && inDiff(f)).length;
   const deduped = unique.filter((f) => inDiff(f) && (showAll || !isMedium(f)));
-  deduped.forEach((f, i) => { f.id = `F-${String(i + 1).padStart(3, "0")}`; });
+  // Unsafe with no note in more than five files is how a low-level project is written: one finding that lists them.
+  // A diff run keeps one per file, so a new block still shows where it was written.
+  const loose = changed ? [] : deduped.filter((f) => f.ruleId === "rust.unsafe-unexplained");
+  if (loose.length > 5) {
+    // shortcut: the first file's finding (and its fingerprint) stands for the group, give the group its own if baselines churn
+    loose[0].title = `${loose.length} files use unsafe with no note on why it is safe`;
+    loose[0].note = `${loose[0].note} Files: ${loose.map((f) => f.file).join(", ")}.`;
+    for (const f of loose.slice(1)) deduped.splice(deduped.indexOf(f), 1);
+  }
+  deduped.forEach((f, i) => { f.id =`F-${String(i + 1).padStart(3, "0")}`; });
   const now = opts.now ?? new Date();
   const report = await applyReview({
     rulesVersion: RULES_VERSION,

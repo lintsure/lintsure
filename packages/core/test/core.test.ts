@@ -1502,3 +1502,20 @@ test("a project mostly in a language with secret checks only says so, in the not
   assert.ok(nextSteps(r).some((l) => l.includes("Treat the Go code as barely checked")));
   assert.ok(!nextSteps(await coreScan(clean)).some((l) => l.includes("barely checked")));
 });
+
+test("Rust: unsafe with no note in more than five files becomes one finding that lists them", async () => {
+  const { mkdtemp, writeFile, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const run = async (n: number) => {
+    const dir = await mkdtemp(join(tmpdir(), "ls-unsafe-"));
+    try {
+      for (let i = 0; i < n; i++) await writeFile(join(dir, `m${i}.rs`), "fn f(p: *const u8) -> u8 {\n    unsafe { *p }\n}\n");
+      return (await scan(dir)).findings.filter((f) => f.ruleId === "rust.unsafe-unexplained");
+    } finally { await rm(dir, { recursive: true }); }
+  };
+  assert.equal((await run(5)).length, 5);
+  const six = await run(6);
+  assert.equal(six.length, 1);
+  assert.match(six[0].title, /^6 files /);
+  assert.ok(six[0].note.includes("m0.rs") && six[0].note.includes("m5.rs"));
+});
