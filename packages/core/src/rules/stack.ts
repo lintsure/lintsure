@@ -83,7 +83,7 @@ export function publicSecretName(n: string): boolean {
 }
 
 // Route files for sign-in, sign-up, one-time codes and password resets (Next.js, SvelteKit, Remix, Express-style folders).
-const AUTH_ROUTE = /(^|\/)(api\/|app\/|routes\/|pages\/api\/|server\/|functions\/)(.*\/)?[^/]*(login|log-in|signin|sign-in|signup|sign-up|(?<![\w-])register(?![\w-])|otp|one-time|magic-link|reset-password|forgot-password|password-reset|verify-code|2fa|mfa)[^/]*(\/[^/]+)?\.[cm]?[jt]s$/i;
+const AUTH_ROUTE = /(^|\/)(api\/|app\/|routes\/|pages\/api\/|server\/|functions\/)(.*\/)?[^/]*((?<![\w-])auth(?![\w-])|login|log-in|signin|sign-in|signup|sign-up|(?<![\w-])register(?![\w-])|otp|one-time|magic-link|reset-password|forgot-password|password-reset|verify-code|2fa|mfa)[^/]*(\/[^/]+)?\.[cm]?[jt]s$/i;
 const LIMITER = /rate.?limit|ratelimiter|throttl|slowDown|slow-down|@upstash\/ratelimit|rate-limiter-flexible|@arcjet|limiter\b|express-brute|bottleneck/i;
 // Auth providers that limit sign-in attempts on their own servers: the route only hands the request over.
 const PROVIDER_AUTH = /\bauth\.signInWith\w*\(|\bauth\.signUp\(|\bauth\.resetPasswordForEmail\(|@clerk\/|\bclerkClient\b|auth0|firebase\/auth|signInWithEmailAndPassword|cognito|@aws-amplify\/auth|stytch|workos/i;

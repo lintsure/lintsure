@@ -24,6 +24,8 @@ export const LIKE: Record<string, string> = {
   "rust.unfinished-code": "error.empty-catch",
   "rust.panic-in-handler": "error.empty-catch",
   "rust.lock-held-across-await": "error.empty-catch",
+  "web.token-in-browser-storage": "session.cookie-insecure",
+  "webhook.no-replay-check": "jwt.no-expiry",
 };
 
 /** Frameworks of the older rule that do not fit the new one, so they are not carried over. */
@@ -99,6 +101,23 @@ export const extraRules: Rule[] = [
     fix: "Pass a timeout, for example requests.get(url, timeout=10). Pick a value the caller can wait for, and handle the timeout error.",
     note: "With no timeout the call waits for as long as the other side stays silent. One slow service can then hold every worker and take the app down with it (CWE-400).",
     extensions: [".py"], fileTest: noTimeout }),
+  // Both came from apps three coding agents built from one brief: every app had them and no rule saw them (0.3.22 review).
+  rule({ id: "web.token-in-browser-storage", title: "Sign-in token kept in browser storage", status: "partial", severity: "medium",
+    fix: "Keep the session in a cookie the server sets with HttpOnly, Secure and SameSite, so page scripts cannot read it. If the token has to live in the page, keep it in memory and make it short-lived.",
+    note: "Every script on the page can read localStorage and sessionStorage. One cross-site scripting bug, or one bad third-party script, then hands over the session (CWE-922). Marked Partial: a short-lived token on a page with a strict content policy is a smaller risk.",
+    unseen: "how long the token lives, and whether the page limits which scripts may run",
+    extensions: [...CODE, ".html", ".vue", ".svelte"],
+    test: (l) => !/csrf|xsrf/i.test(l) && (/\b(local|session)Storage\.setItem\(\s*["'`][^"'`]*(token|jwt|bearer|(?<![a-z])auth(?![a-z]))[^"'`]*["'`]/i.test(l)
+      || /\b(local|session)Storage(\.|\[["'])\w*(token|jwt)\w*(["']\])?\s*=(?!=)/i.test(l)) }),
+  rule({ id: "webhook.no-replay-check", title: "Webhook signature checked with nothing to stop a replay", status: "partial", severity: "low",
+    fix: "Sign and check a timestamp with the body and refuse anything older than a few minutes, and record each event id so the same event is acted on once. The provider's own verify helper does the first part.",
+    note: "A signature proves who sent the request, not when. Anyone who captures one valid request can send it again later and repeat its effect, such as marking an account as paid (CWE-294). Marked Partial: the check may sit in a shared helper.",
+    unseen: "a timestamp or event-id check made in another file",
+    extensions: CODE,
+    fileTest: (lines) => { const t = lines.join("\n");
+      if (!/webhook/i.test(t) || !/createHmac|hmac\.new\(|compare_digest/.test(t)) return [];
+      if (/timestamp|tolerance|max_?age|event\.?_?id|eventId|idempoten|processed|replay|constructEvent|construct_event|svix|standardwebhooks/i.test(t)) return [];
+      const i = lines.findIndex((l) => /createHmac|hmac\.new\(/.test(l)); return i < 0 ? [] : [i + 1]; } }),
   rule({ id: "ssh.host-key-unchecked", title: "SSH host key check turned off", status: "gap", severity: "medium",
     fix: "Keep the host key check: load known_hosts (or pin the server's key) and use RejectPolicy. In a script, add the key with ssh-keyscan once, review it, and commit it.",
     note: "The host key is how SSH knows it reached the right server. With the check off, anyone between the two machines can pose as the server and read or change what is sent, including deploy credentials (CWE-295).",

@@ -73,6 +73,8 @@ test("known findings stay put", async () => {
     "privacy.memory-no-delete@src/memory.py:7",
     "ml.unsafe-model-load@src/model.py:3",
     "llm.retrieved-text-in-system-prompt@src/rag.ts:3",
+    "web.token-in-browser-storage@src/review3.ts:5",
+    "webhook.no-replay-check@src/review3.ts:9",
     "config.debug-on@src/settings.py:2",
     "pii.logged@src/users.ts:5",
   ]);
@@ -671,7 +673,7 @@ test("policy fingerprint is the same on every OS", async () => {
   // A fixed value, so CI on Linux catches any difference from Windows or macOS (paths, line endings).
   // It moves with every rules version: update it in the release commit.
   const r = await scan(root);
-  assert.equal(r.policy?.fingerprint, "CADD-78D6");
+  assert.equal(r.policy?.fingerprint, "CEF3-75DF");
 });
 
 test("env files not ignored: Gap with a secret, Partial with public settings, quiet when ignored or example-only", () => {
@@ -1721,4 +1723,18 @@ test("default run: verify=False, and request data two lines above a shell or SQL
   await rm(dir, { recursive: true, force: true });
   for (const want of ["cmd.shell-built:4", "transport.tls-verify-off:5", "sql.string-built:6"]) assert.ok(shown.includes(want), want);
   assert.ok(!shown.includes("cmd.shell-built:8"), "a value that is not from the request stays held back");
+});
+
+// From three apps that coding agents built from one brief: each had these, and no rule saw them.
+test("agent-built app gaps: upload with half the limits, an AI call to a configured host, a token in browser storage", () => {
+  const t = (id: string, line: string) => rules.find((r) => r.id === id)!.test!(line);
+  const ft = (id: string, lines: string[]) => rules.find((r) => r.id === id)!.fileTest!(lines);
+  assert.deepEqual(ft("upload.unrestricted", ["const upload = multer({ dest: 'up/' });"]), [1]);
+  assert.deepEqual(ft("upload.unrestricted", ["const upload = multer({", "  storage: multer.diskStorage({ filename: (_r, f, cb) => cb(null, f.originalname) }),", "  limits: { fileSize: 5_000_000 },", "});"]), [{ line: 1, status: "partial" }]);
+  assert.deepEqual(ft("upload.unrestricted", ["const upload = multer({ limits: { fileSize: 1 }, fileFilter });"]), []);
+  assert.equal(ft("llm.no-output-limit", ["const r = await fetch(`${base}/chat/completions`, { method: 'POST', body });"]).length, 1);
+  assert.equal(ft("llm.no-output-limit", ["const r = await fetch(`${base}/notes/completions-report`);"]).length, 0);
+  assert.ok(t("web.token-in-browser-storage", "sessionStorage.token = data.token;"));
+  assert.ok(!t("web.token-in-browser-storage", 'localStorage.setItem("csrf_token", t);'));
+  assert.ok(!t("web.token-in-browser-storage", 'localStorage.setItem("author", name);'));
 });

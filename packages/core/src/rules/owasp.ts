@@ -369,7 +369,19 @@ export const owaspRules: Rule[] = [
   rule({ id: "upload.unrestricted", title: "File upload with no type or size limit", status: "partial", severity: "medium", controls: [A06],
     fix: "Set limits.fileSize and a fileFilter that allows only the types you need, store uploads outside the web root, and give them new names.",
     note: "Unlimited uploads let people fill your disk or upload files that later run or are served as pages (CWE-434).", extensions: CODE,
-    test: (l) => /\bmulter\(\s*(\{[^}]*\})?\s*\)/.test(l) && !/fileFilter|limits/.test(l) }),
+    // The whole call is read, nested options included. A size limit with no type filter (or the other way round) is half
+    // the job, so it is reported as Partial (0.3.22 review: three agent-built apps had limits and no filter).
+    fileTest: (lines) => lines.flatMap((l, i): (number | { line: number; status: "partial" })[] => {
+      if (!/\bmulter\(/.test(l) || /^\s*(\/\/|\*)/.test(l)) return [];
+      let call = "", depth = 0;
+      for (let j = i; j < lines.length && j < i + 30; j++) {
+        const part = j === i ? l.slice(l.indexOf("multer(")) : lines[j]; call += part + " ";
+        for (const c of part) depth += c === "(" ? 1 : c === ")" ? -1 : 0;
+        if (depth <= 0) break;
+      }
+      const filter = /fileFilter/.test(call), limits = /limits/.test(call);
+      return filter && limits ? [] : !filter && !limits ? [i + 1] : [{ line: i + 1, status: "partial" as const }];
+    }) }),
   rule({ id: "mass-assignment", title: "Whole request body saved to a model", status: "partial", severity: "medium", controls: [A06, A08],
     fix: "Copy only the fields a user may change, for example with a schema (zod, pydantic) that lists them.",
     note: "Users can set fields you didn't expect, such as role or isAdmin (mass assignment, CWE-915).", extensions: CODE,

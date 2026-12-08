@@ -13,7 +13,7 @@ execFile("convert", [input, "out.png"]);
 model.eval();
 el.textContent = userBio;
 User.find({ email: String(req.body.email) });
-const upload = multer({ dest: "uploads/", limits: { fileSize: 1_000_000 } });
+const upload = multer({ dest: "uploads/", limits: { fileSize: 1_000_000 }, fileFilter: imagesOnly });
 await User.create({ name: req.body.name });
 const field = { type: "password", label: "Password" };
 const signed = jwt.sign({ id: 1 }, secretKey, { expiresIn: "15m" });

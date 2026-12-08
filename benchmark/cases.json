@@ -545,8 +545,8 @@
       "const upload = multer();"
     ],
     "pass": [
-      "const upload = multer({ dest: \"uploads/\", limits: { fileSize: 1e6 } });",
-      "const upload = multer({ storage, fileFilter });"
+      "const upload = multer({ dest: \"uploads/\", limits: { fileSize: 1e6 }, fileFilter: imagesOnly });",
+      "const upload = multer({ storage, fileFilter, limits });"
     ]
   },
   "mass-assignment": {

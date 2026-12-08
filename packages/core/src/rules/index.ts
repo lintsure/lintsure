@@ -339,7 +339,9 @@ const AI_CALL = new RegExp([
   /\b(fetch|axios(\.\w+)?|requests\.\w+|httpx\.\w+|ky(\.\w+)?)\s*\(\s*[`"'][^`"']*(api\.openai\.com\/v1\/(chat|responses|completions|images|audio)|api\.anthropic\.com\/v1\/messages|generativelanguage\.googleapis\.com|openrouter\.ai\/api|api\.groq\.com|api\.mistral\.ai|api\.deepseek\.com)/.source,
 ].join("|"), "i");
 const NOT_AI = /\bfunctions\.invoke\s*\(/;
-export const isAiCall = (l: string) => AI_CALL.test(l) && !NOT_AI.test(l);
+// The provider's host is often read from a setting, so the path alone marks the call, as in `${base}/chat/completions`.
+const AI_PATH = /\b(fetch|axios(\.\w+)?|ky(\.\w+)?)\s*\(\s*[`"'][^`"']*\/(chat\/completions|v1\/messages|v1\/responses)\b/;
+export const isAiCall = (l: string) => (AI_CALL.test(l) || AI_PATH.test(l)) && !NOT_AI.test(l);
 /** The first AI call in a file with no log or save between 10 lines above and 30 below (one finding per file). Pure. */
 export const unloggedAiCalls = (lines: string[]) => {
   const i = lines.findIndex((l, i) => isAiCall(l) && !lines.slice(Math.max(0, i - 10), i + 31).some((x) => LOGGED.test(x)));
