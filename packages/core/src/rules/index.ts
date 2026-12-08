@@ -466,11 +466,12 @@ for (const [id, like] of Object.entries(LIKE)) rules.find((r) => r.id === id)!.c
 const MEDIUM_CONFIDENCE = new Set(["xss.raw-html", "error.empty-catch", "sql.string-built", "code.eval", "cmd.shell-built",
   "ai.call-not-logged", "llm.no-output-limit", "pii.in-url", "html.script-no-sri", "ai.synthetic-media", "session.cookie-insecure",
   // One real or fewer in their labelled samples (5 to 6 findings each): small samples, so these are re-measured each release.
-  "jwt.unverified", "jwt.no-expiry", "mass-assignment", "transport.tls-verify-off", "crypto.weak-cipher", "crypto.weak-random-token",
+  "jwt.unverified", "jwt.no-expiry", "mass-assignment", "crypto.weak-cipher", "crypto.weak-random-token",
   "ci.script-injection", "log.injection", "log.secret", "auth.hardcoded-password", "mobile.cleartext-traffic", "config.debug-on",
   "mobile.token-in-plain-storage",
   // 0 of 7 real in the 0.3.9 review: the data was the app's own database, cache or worker pipe.
   "deserialize.unsafe"]);
+// transport.tls-verify-off is shown by default since 0.3.22: the switch is written out in the code, so there is nothing to guess.
 // cors.any-origin is shown by default since 2026-11-20: it only fires on an open or reflected origin plus credentials,
 // 7 times in 304 field-test repos, and that pairing lets any site read logged-in answers.
 for (const r of rules) if (MEDIUM_CONFIDENCE.has(r.id)) r.confidence = "medium";

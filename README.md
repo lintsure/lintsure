@@ -5,7 +5,7 @@
 <h1 align="center">Lintsure</h1>
 
 <p align="center"><strong>Keep your AI coding agents on track and in context.</strong><br>
-Lintsure checks the code Claude Code, Grok Build, Codex and other agents write, and holds them to your project's rules. It finds secrets in source, databases left open, made-up imports and unsafe agent settings, and maps each finding to OWASP, GDPR and the EU AI Act. It runs on your machine and never sends your code anywhere.</p>
+Lintsure checks the code Claude Code, Grok Build, Codex and other agents write, and holds them to your project's rules. It finds secrets in source, databases left open and unsafe agent settings, and maps each finding to OWASP, GDPR and the EU AI Act. It runs on your machine and never sends your code anywhere.</p>
 
 <p align="center">
   <a href="https://github.com/lintsure/lintsure/actions/workflows/ci.yml"><img src="https://github.com/lintsure/lintsure/actions/workflows/ci.yml/badge.svg" alt="CI"></a>

@@ -1710,3 +1710,15 @@ test("review fixes: the look-alikes are left alone and the planted cases still f
   assert.ok(t("sql.string-built", 'db.query("SELECT * FROM users WHERE id = " + req.params.id)'));
   assert.equal(R.handlerInputs(["fn restyle(mut q_outline: Query<&mut Outline>, time: Res<Time>) {", "  q.get_mut(e).unwrap();"], 1).size, 0);
 });
+
+// A default run shows a certificate check switched off, and a shell or SQL line fed by a request value read just above.
+test("default run: verify=False, and request data two lines above a shell or SQL call", async () => {
+  const { mkdtemp, writeFile, rm } = await import("node:fs/promises"), { tmpdir } = await import("node:os");
+  const dir = await mkdtemp(join(tmpdir(), "ls-fed-"));
+  await writeFile(join(dir, "app.py"), ["import subprocess, requests", "def x():", '    name = request.args.get("name")', '    subprocess.run(f"ls {name}", shell=True)',
+    '    requests.get("https://example.com", verify=False, timeout=5)', "    db.execute(f\"SELECT * FROM users WHERE name = '{name}'\")", "def y(folder):", '    subprocess.run(f"ls {folder}", shell=True)'].join("\n"));
+  const shown = (await coreScan(dir)).findings.map((f) => `${f.ruleId}:${f.line}`);
+  await rm(dir, { recursive: true, force: true });
+  for (const want of ["cmd.shell-built:4", "transport.tls-verify-off:5", "sql.string-built:6"]) assert.ok(shown.includes(want), want);
+  assert.ok(!shown.includes("cmd.shell-built:8"), "a value that is not from the request stays held back");
+});

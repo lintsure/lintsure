@@ -581,6 +581,8 @@ export async function scan(root: string, frameworks: FrameworkId[] = ALL_FRAMEWO
   const findings: Finding[] = [];
   // Secrets found in quoted material inside a JSON data file ("file:line"): shown with --all, like secrets in tests.
   const quoted = new Set<string>();
+  // Partial findings whose value was read from the request a few lines up: shown by default like the Gap ones.
+  const fed = new Set<string>();
   let filesChecked = 0, checkPoints = 0, nonShipping = 0;
   const perRule: Record<string, number> = {};
   const all = await listFiles(root, ignore);
@@ -725,6 +727,7 @@ export async function scan(root: string, frameworks: FrameworkId[] = ALL_FRAMEWO
         if (example[i] && !(secret && !PLACEHOLDER.test(text))) return;
         let hit = r.test!(text), probe = text;
         if (!hit && HOP_RULES.has(r.id)) { const h = hopLine(lines, i, (tainted ??= taintedNames(lines))); if (h && r.test!(h)) { hit = "partial"; probe = h; } }
+        if (hit === "partial" && REQUEST_SINK_RULES.has(r.id)) { const h = hopLine(lines, i, (tainted ??= taintedNames(lines))); if (h && r.test!(h) === true) fed.add(`${r.id}|${file}:${i + 1}`); }
         if (hit && SINK_RULES.has(r.id) && !BUILDS_TEXT.test(probe) && !r.test!(codeOnly(probe))) return;
         if (!hit || (r.unlessNear && lines.slice(Math.max(0, i - 8), i + 4).some((l) => r.unlessNear!.test(l)))) return;
         if (r.unlessInKey && r.unlessInKey.test(enclosingKey(lines, i))) return;
@@ -810,7 +813,7 @@ export async function scan(root: string, frameworks: FrameworkId[] = ALL_FRAMEWO
   // A key in a test or fixture file is usually a fake one (0 of 15 sampled were real): shown only with --all.
   // Request data reaching a query, a shell, eval or a CI script (status Gap) is shown by default even from a held-back
   // rule: the default run found 61% of the benchmark's real problems, and these were most of the rest (2026-11-20).
-  const reachesSink = (f: Finding) => f.status === "gap" && REQUEST_SINK_RULES.has(f.ruleId) && !isNonShipping(f.file);
+  const reachesSink = (f: Finding) => (f.status === "gap" || fed.has(`${f.ruleId}|${f.file}:${f.line}`)) && REQUEST_SINK_RULES.has(f.ruleId) && !isNonShipping(f.file);
   const isMedium = (f: Finding) => (medium.has(f.ruleId) && !reachesSink(f)) || (SECRET_RULES.has(f.ruleId) && (isNonShipping(f.file) || quoted.has(`${f.file}:${f.line}`)));
   const changed = opts.changed && new Map(Object.entries(opts.changed.lines).map(([k, v]) => [k, new Set(v)]));
   const inDiff = (f: Finding) => !changed || changed.get(f.file)?.has(f.line) === true;
