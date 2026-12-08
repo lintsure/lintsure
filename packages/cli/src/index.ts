@@ -14,7 +14,7 @@ import { sendRun } from "./send.js";
 import { ALL_FRAMEWORKS, BASELINE_FILE, DISCLAIMER, QUESTIONS, RULES_VERSION, classify, classifyAnswer, explainFramework, explainRule, getKnowledge, planAnswer, rules, isHygiene, isNonShipping, isOpen, nextSteps, readConfig, scan, toAssessmentHtml, toBaseline, toMarkdown, toSarif, type FrameworkId } from "@lintsure/core";
 
 import { choose, chooseMany, vis } from "./menu.js";
-import { installSkills, recordSkills, removeSkills, skillFolders, skills } from "./skills.js";
+import { installSkills, recordSkills, removeSkills, RULES_HELPER, skillFolders, skills } from "./skills.js";
 import { advisories, pinned } from "./deps.js";
 import { GUARD_AGENTS, PLUGIN_TAG, claudeCli, installGuards, pluginHome, planGuards, removeGuards } from "./plugin.js";
 
@@ -162,6 +162,9 @@ lintsure setup [path]    Add the Lintsure MCP server to this project's agent con
                          shows the change; --yes writes it; --undo takes it out;
                          --agents claude,grok,vscode,gemini,codex;
                          --manual for an agent set up in its own settings)
+lintsure rules check [path]  For CI: fail when AGENTS.md, CLAUDE.md or another synced file no
+                         longer matches .lintsure/rules.yml (sync writes them, list
+                         shows the rules, unsync takes them out)
 lintsure skills [path]   Add Lintsure's skills to this project: short instruction files that
                          tell your agent when to check code and how to handle findings
                          (at a terminal you pick which; --yes adds all; --only a,b;
@@ -512,6 +515,11 @@ async function main(argv: string[]): Promise<number> {
     step(tint("32", "Done!"), said.flatMap((s) => s.split("\n")));
     console.log("The guards for Grok Build, Codex and Gemini CLI are new: tell us if one misbehaves. Take them out with: lintsure plugin --undo");
     return 0;
+  }
+  if (cmd === "rules") {
+    // For CI: fails when an agent's instruction file no longer matches .lintsure/rules.yml. Reads only.
+    if (!["check", "sync", "list", "unsync"].includes(raw[0])) { console.log("Use: lintsure rules check | sync | list | unsync [path]"); return 2; }
+    try { execFileSync(process.execPath, [RULES_HELPER, raw[0]], { cwd: resolve(raw[1] ?? "."), stdio: "inherit" }); return 0; } catch (e) { return (e as { status?: number }).status ?? 2; }
   }
   if (cmd === "skills") {
     const root = resolve(raw.find((a, i) => !a.startsWith("--") && raw[i - 1] !== "--only") ?? ".");
