@@ -20,7 +20,7 @@ export const AGENTS: Agent[] = [
   { id: "codex", name: "Codex", file: ".codex/config.toml", key: "mcp_servers", marker: ".codex" },
 ];
 /** For agents with no config file in the project (they are set up in their own app or account): what to enter there. */
-export const MANUAL = () => `Some agents are set up in their own settings, not by a file in the project: Devin, Windsurf, Zed, Cline and\nothers. Add an MCP server there with these values:\n\n    name      lintsure\n    command   npx\n    args      -y @lintsure/mcp@${RULES_VERSION}\n\nThen ask the agent, in its own chat: Check this project with Lintsure.`;
+export const MANUAL = () => `Some agents are set up in their own settings, not by a file in the project: Devin Desktop, Zed, Cline and\nothers. Add an MCP server there with these values:\n\n    name      lintsure\n    command   npx\n    args      -y @lintsure/mcp@${RULES_VERSION}\n\nThen ask the agent, in its own chat: Check this project with Lintsure.`;
 // Lintsure's own table in a Codex config: from its header to the next table. Only this table is ever written or removed.
 const TOML_TABLE = /^\[mcp_servers\.lintsure\][^\n]*\n?(?:(?!\[)[^\n]*\n?)*/m;
 export const tomlEntry = () => `[mcp_servers.lintsure]\ncommand = "npx"\nargs = ["-y", "@lintsure/mcp@${RULES_VERSION}"]\n`;

@@ -1253,7 +1253,7 @@ test("agent rules read each agent's own folders", async () => {
   const { AGENT_CONFIG, AGENT_INSTRUCTIONS, yamlAllowsAll } = await import("../src/rules/owasp.js");
   for (const f of [".codex/hooks.json", ".github/hooks/guard.json", ".cursor/hooks.windows.json", ".zed/settings.json", ".kiro/settings/mcp.json", "apps/web/opencode.json"])
     assert.ok(AGENT_CONFIG.test(f), `${f} is an agent config`);
-  for (const f of [".kiro/steering/product.md", ".github/instructions/api.instructions.md", ".continue/rules/style.md", ".clinerules", ".agent/skills/deploy/SKILL.md", ".windsurf/rules/main.md", ".junie/guidelines.md"])
+  for (const f of [".kiro/steering/product.md", ".github/instructions/api.instructions.md", ".continue/rules/style.md", ".clinerules", ".agent/skills/deploy/SKILL.md", ".windsurf/rules/main.md", ".junie/guidelines.md", ".devin/rules/main.md", ".devin/skills/deploy/SKILL.md", ".devin/workflows/release.md", ".devin/global_rules.md", ".cline/rules/style.md", "AGENTS.local.md", "AGENT.md"])
     assert.ok(AGENT_INSTRUCTIONS.test(f), `${f} is read as instructions`);
   for (const f of ["src/hooks.json", "docs/rules/style.md", ".github/workflows/ci.yml", "README.md", "packages/kiro/steering/x.md"])
     assert.ok(!AGENT_CONFIG.test(f) && !AGENT_INSTRUCTIONS.test(f), `${f} is an ordinary file`);

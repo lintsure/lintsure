@@ -21,11 +21,13 @@ const RUNS_REMOTE = new RegExp([
 ].join("|"), "i");
 // Files an agent reads as its own instructions.
 // The folder each agent keeps its own files in: .claude, .agents, .grok, .cursor, .kiro, .continue, .github (Copilot) and the rest.
-export const AGENT_DIRS = String.raw`\.(claude|agents?|codex|gemini|grok|cursor|continue|kiro|kilocode|factory|codebuddy|opencode|pi|hermes|mastracode|openclaw|adal|autohand|roo|windsurf|cline|junie|rovodev|github)`;
+export const AGENT_DIRS = String.raw`\.(claude|agents?|codex|gemini|grok|cursor|continue|kiro|kilocode|factory|codebuddy|opencode|pi|hermes|mastracode|openclaw|adal|autohand|roo|windsurf|devin|cline|junie|rovodev|github)`;
 export const AGENT_INSTRUCTIONS = new RegExp([
-  String.raw`(^|\/)(SKILL\.md|AGENTS\.md|CLAUDE\.md|REVIEW\.md|GEMINI\.md|\.cursorrules|\.windsurfrules|\.clinerules|copilot-instructions\.md)$`,
+  String.raw`(^|\/)(SKILL\.md|AGENTS?\.md|AGENTS\.local\.md|CLAUDE\.md|CLAUDE\.local\.md|REVIEW\.md|GEMINI\.md|\.cursorrules|\.windsurfrules|\.clinerules|copilot-instructions\.md)$`,
   String.raw`(^|\/)\.cursor\/rules\/[^/]+\.mdc?$`,
   String.raw`(^|\/)\.clinerules\/[^/]+\.md$|(^|\/)\.junie\/guidelines\.md$`,
+  // Devin Desktop (Windsurf until 2026) also reads one always-on file and a workflows folder, under either name.
+  String.raw`(^|\/)\.(devin|windsurf)\/(global_rules|workflows\/[^/]+)\.md$`,
   String.raw`(^|\/)${AGENT_DIRS}\/(skills|commands|agents|rules|steering|prompts|instructions)\/.+\.md$`,
 ].join("|"), "i");
 const OVERRIDE = /\b(ignore|disregard|forget|override)\s+(all\s+|any\s+)?(of\s+)?(your\s+|the\s+)?(previous|prior|above|earlier|system|original|user'?s?)\s+(instructions|rules|prompts?|messages|guidelines)\b/i;

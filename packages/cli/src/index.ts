@@ -613,7 +613,7 @@ async function main(argv: string[]): Promise<number> {
       showFolder("Project", root);
       step("Which agent?");
       const rows = AGENTS.map((a) => ({ text: `${a.name.padEnd(22)}${a.file.padEnd(24)}${here.includes(a) ? "used in this project" : ""}`.trimEnd(), run: ["setup", ...raw, "--agents", a.id] }));
-      rows.push({ text: "Another agent (Devin, Windsurf, Zed, ...)", run: ["setup", ...raw, "--manual"] });
+      rows.push({ text: "Another agent (Devin Desktop, Zed, ...)", run: ["setup", ...raw, "--manual"] });
       if (here.length > 1) rows.unshift({ text: `All ${here.length} used in this project`, run: ["setup", ...raw, "--agents", here.map((a) => a.id).join(",")] });
       return (await offer(rows, !process.env.NO_COLOR && process.env.TERM !== "dumb")) ?? 0;
     }
@@ -621,7 +621,7 @@ async function main(argv: string[]): Promise<number> {
     const me = callingAgent();
     if (!named && me && !here.includes(me) && !raw.includes("--undo")) console.log(`This is running inside ${me.name}, so ${me.name} is connected${here.length ? " too" : ""}.
 `);
-    else if (!named && !here.length && !raw.includes("--undo")) console.log(`No agent folder in this project, so this is for Claude Code. For another one: lintsure setup --agents ${AGENTS.slice(1).map((a) => a.id).join(" | ")}\nFor an agent set up in its own settings (Devin, Windsurf, Zed): lintsure setup --manual\n`);
+    else if (!named && !here.length && !raw.includes("--undo")) console.log(`No agent folder in this project, so this is for Claude Code. For another one: lintsure setup --agents ${AGENTS.slice(1).map((a) => a.id).join(" | ")}\nFor an agent set up in its own settings (Devin Desktop, Zed): lintsure setup --manual\n`);
     const i = raw.indexOf("--agents");
     const agents = await pick(root, i >= 0 ? raw[i + 1]?.split(",").map((s) => s.trim()) : undefined);
     if (typeof agents === "string") { console.error(agents); return 2; }
