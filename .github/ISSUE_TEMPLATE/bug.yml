@@ -4,7 +4,7 @@ labels: [bug]
 body:
   - type: input
     id: version
-    attributes: { label: Version, description: "The Lintsure version you ran, for example 0.3.11" }
+    attributes: { label: Version, description: "The Lintsure version you ran, for example 0.3.22" }
     validations: { required: true }
   - type: textarea
     id: what

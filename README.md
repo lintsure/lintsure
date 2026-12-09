@@ -74,7 +74,7 @@ docker run --rm -v "$PWD:/workspace" --entrypoint lintsure ghcr.io/lintsure/lint
 docker run -i --rm -v "$PWD:/workspace:ro" ghcr.io/lintsure/lintsure
 ```
 
-Pin a release with a tag such as `ghcr.io/lintsure/lintsure:0.3.20`. To build the image yourself: `docker build -t lintsure https://github.com/lintsure/lintsure.git`.
+Pin a release with a tag such as `ghcr.io/lintsure/lintsure:0.3.22`. To build the image yourself: `docker build -t lintsure https://github.com/lintsure/lintsure.git`.
 
 > **Important: Lintsure is a readiness tool, not an audit, a certification or legal advice.**
 > Its rules reflect our reading of the publicly available text of each framework, and they check **code only**. Work outside code, such as policies, training, contracts and evidence, still has to be done. Have a qualified person review the results before any audit, certification or decision. See [DISCLAIMER.md](DISCLAIMER.md).
