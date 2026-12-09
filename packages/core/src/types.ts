@@ -42,6 +42,8 @@ export interface Rule {
   /** Optional: a line hit is dropped when this appears within 8 lines above or 3 below
    *  (e.g. an exp claim set in the payload just before jwt.encode). */
   unlessNear?: RegExp;
+  /** Lines the line test leaves alone, worked out once per file: true at an index means skip that line. */
+  skipLines?: (lines: string[]) => boolean[];
   /** Optional: a hit is dropped when the nearest enclosing JSON key above it matches
    *  (e.g. "peerDependencies", where "*" is the normal range). */
   unlessInKey?: RegExp;

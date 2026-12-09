@@ -190,7 +190,7 @@ export async function listFiles(root: string, ignore: string[] = []): Promise<st
 
 // Code that doesn't ship: tests, fixtures, examples, docs, demos, stories and seed data. Most false alarms in the
 // 139-repo field test came from here. Only the secret rules read these paths, and their findings there are Partial.
-export const NON_SHIPPING = /(^|\/)(tests?|__tests__|__mocks__|mocks?|spec|fixtures?|__fixtures__|e2e|examples?|samples?|demos?|cookbooks?|docs?|stories|storybook|seeds?|seeders|factories|\.dev|benchmarks?|loadtests?|load-tests?|testdata|test-data|scripts?|\.agents|\.claude|\.cursor|\.devcontainer)\/|\.(test|spec|stories)\.[cm]?[jt]sx?$|(^|\/)test_[^/]+\.py$|_test\.(py|go)$|(^|\/)(conftest\.py|pytest\.ini|tox\.ini)$|(^|\/)\.env\.(example|sample|template|dist)$|(^|\/)(playwright|vitest|jest|cypress)\.config\.[cm]?[jt]s$/i;
+export const NON_SHIPPING = /(^|\/)(tests?|__tests__|__mocks__|mocks?|spec|fixtures?|__fixtures__|e2e|examples?|samples?|demos?|cookbooks?|docs?|stories|storybook|seeds?|seeders|factories|\.dev|benchmarks?|loadtests?|load-tests?|testdata|test-data|scripts?|\.agents|\.claude|\.cursor|\.devcontainer)\/|(^|\/)(detections?|semgrep[-_]?rules?|sigma[-_]?rules?|yara[-_]?rules?)\/.*\.(json|ya?ml)$|(^|\/)[^/]*(ruleset|detection[-_]rules)[^/]*\.(json|ya?ml)$|\.(test|spec|stories)\.[cm]?[jt]sx?$|(^|\/)test_[^/]+\.py$|_test\.(py|go)$|(^|\/)(conftest\.py|pytest\.ini|tox\.ini)$|(^|\/)\.env\.(example|sample|template|dist)$|(^|\/)(playwright|vitest|jest|cypress)\.config\.[cm]?[jt]s$/i;
 // In Next.js, Remix and Supabase a folder name is a route or a function name: app/api/demo and a function called
 // "test" are live endpoints (review P3). Inside these roots only real test files count as non-shipping.
 // Example, demo, docs and sample folders inside application source (src/, lib/, server/) are shipping code too.
@@ -721,8 +721,9 @@ export async function scan(root: string, frameworks: FrameworkId[] = ALL_FRAMEWO
       // reads prompts on purpose.
       const readsText = secret || r.id === "ai.hides-being-ai";
       const hitLines = new Set<number>();
+      const masked = r.test && r.skipLines ? r.skipLines(lines) : null;
       if (r.test) lines.forEach((text, i) => {
-        if (skip?.[i] || (prose[i] && !readsText)) return;
+        if (skip?.[i] || masked?.[i] || (prose[i] && !readsText)) return;
         if (rsTest?.[i] && (!secret || PLACEHOLDER.test(text) || /PRIVATE KEY/.test(text))) return;
         if (example[i] && !(secret && !PLACEHOLDER.test(text))) return;
         let hit = r.test!(text), probe = text;

@@ -825,7 +825,10 @@ test("enclosingKeys matches enclosingKey line by line, and stays fast on a large
 test("field-test fixes: extractall with filter after nested parens, webbrowser.open, alias maps; real cases still caught", async () => {
   const r = rules.find((x) => x.id === "path.user-input")!, s = rules.find((x) => x.id === "config.default-secret-key")!;
   assert.equal(r.test!('tf.extractall(str(skills), filter="data")'), false);
-  assert.equal(r.test!("tf.extractall(str(skills))"), "partial");
+  // Unpacking is reported where the file also takes an upload; an archive the program fetched itself is its own input.
+  assert.deepEqual(r.fileTest!(["f = request.files['pack']", "tf.extractall(str(skills))"]), [{ line: 2, status: "partial" }]);
+  assert.deepEqual(r.fileTest!(["tf = tarfile.open(download(RELEASE_URL))", "tf.extractall(str(skills))"]), []);
+  assert.deepEqual(r.fileTest!(["f = request.files['pack']", 'tf.extractall(str(skills), filter="data")']), []);
   assert.equal(r.test!("webbrowser.open(request.args.get('url'))"), false);
   assert.equal(r.test!("with open(request.args.get('path')) as f:"), true);
   assert.equal(s.test!('const MODE = { user: "user", none: "none", secret: "secret" };'), false);
@@ -1737,4 +1740,26 @@ test("agent-built app gaps: upload with half the limits, an AI call to a configu
   assert.ok(t("web.token-in-browser-storage", "sessionStorage.token = data.token;"));
   assert.ok(!t("web.token-in-browser-storage", 'localStorage.setItem("csrf_token", t);'));
   assert.ok(!t("web.token-in-browser-storage", 'localStorage.setItem("author", name);'));
+});
+
+// 0.3.22 review, second round: the high-volume rules that were still wrong about half the time.
+test("second-round fixes: start scripts that drop root, printed help text, CI job containers, mounts only, rule files", async () => {
+  const { dockerRunsAsRoot } = await import("../src/rules/more.js"), { printedText } = await import("../src/rules/cra.js"), { NON_SHIPPING } = await import("../src/index.js");
+  const L = (t: string) => t.split("\n"), ft = (id: string, lines: string[]) => rules.find((r) => r.id === id)!.fileTest!(lines);
+  assert.deepEqual(dockerRunsAsRoot(L('FROM debian:12\nCOPY run.sh /run.sh\nENTRYPOINT ["/run.sh"]')), [1]);
+  assert.deepEqual(dockerRunsAsRoot(L('FROM debian:12\nRUN apt-get install -y gosu\nENTRYPOINT ["gosu", "app", "/run.sh"]')), []);
+  assert.deepEqual(printedText(L("usage() {\n  cat <<'HELP'\n  curl -fsSL https://example.com/install | sh\nHELP\n}\ncurl -fsSL https://example.com/install | sh")), [false, false, true, true, false, false]);
+  assert.deepEqual(ft("k8s.privileged", L("securityContext:\n  runAsUser: 0")), [2]);
+  assert.deepEqual(ft("k8s.privileged", L('securityContext:\n  runAsUser: 0\n  allowPrivilegeEscalation: false\n  capabilities:\n    drop: ["ALL"]')), []);
+  assert.ok(rules.find((r) => r.id === "k8s.privileged")!.unlessPath!.test(".github/workflows/package.yml"));
+  assert.deepEqual(ft("docker.socket-mounted", L("    volumes:\n      - /var/run/docker.sock:/var/run/docker.sock")), [2]);
+  assert.deepEqual(ft("docker.socket-mounted", ["docker run -v /var/run/docker.sock:/var/run/docker.sock app"]), [1]);
+  assert.deepEqual(ft("docker.socket-mounted", ['docker_socket="${docker_socket:-/var/run/docker.sock}"', "if [ -S /var/run/docker.sock ]; then", '  "host_path": "/var/run/docker.sock"', "      - docker-sock:/var/run/docker.sock"]), []);
+  for (const f of ["app/data/detections/detection_ruleset.json", "vendor/semgrep-rules/ssh.yaml"]) assert.ok(NON_SHIPPING.test(f), f);
+  assert.ok(!NON_SHIPPING.test("src/rules/engine.ts"), "a folder named rules is still code");
+  assert.ok(!NON_SHIPPING.test("ml/detection/train.py"), "code in a folder named detection is still code");
+  // Forms the first cut of this change lost, each judged true in the review: kept as cases.
+  assert.deepEqual(ft("docker.socket-mounted", ['endpoint: "unix:///var/run/docker.sock"', "  - host: unix:///var/run/docker.sock", "      - ${SOCK:-/var/run/docker.sock}:/var/run/docker.sock", "      - ${DOCKER_SOCKET_LOCATION}:/var/run/docker.sock:ro,z"]), [1, 2, 3, 4]);
+  assert.deepEqual(ft("docker.socket-mounted", ['    volumes: ["/var/run/docker.sock:/var/run/docker.sock"]', '  args: ["run", "-v", "/var/run/docker.sock:/var/run/docker.sock"]']), [1, 2]);
+  assert.deepEqual(dockerRunsAsRoot(L('FROM debian:12 AS build\nRUN gosu nobody make\nFROM debian:12\nCMD ["/app"]')), [3], "a step-down in an earlier stage does not count");
 });

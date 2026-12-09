@@ -192,7 +192,12 @@ export const owaspRules: Rule[] = [
       // An in-memory file isn't a path: send_file(io.BytesIO(...), as_attachment=request...) (field-test review).
       && !/\b(send_file|sendFile|download)\s*\(\s*(io\.)?(BytesIO|StringIO)\s*\(|\b(send_file|sendFile)\s*\(\s*Buffer\./.test(l) ? true
       // Unpacking an archive writes wherever its entry names point (zip slip), unless Python's filter= is set.
-      : /\.extractall\((?!.*\bfilter\s*=)|\.extractAllTo\(/.test(l) ? "partial" : false }),
+      : false,
+    // Unpacking an archive writes wherever its entry names point (zip slip), unless Python's filter= is set. Reported
+    // where the file also takes an upload: an archive the program downloaded itself is its own input (0.3.22 review:
+    // 6 of 6 without an upload judged wrong).
+    fileTest: (lines) => (lines.some((l) => /\brequest\.files\b|\breq\.files?\b|\bUploadFile\b|\bmulter\(|\bFileStorage\b|\bupload/i.test(l))
+      ? lines.flatMap((l, i) => (/\.extractall\((?!.*\bfilter\s*=)|\.extractAllTo\(/.test(l) && !/^\s*(#|\/\/)/.test(l) ? [{ line: i + 1, status: "partial" as const }] : [])) : []) }),
   rule({ id: "redirect.open", title: "Redirect to a URL taken from the request", status: "gap", severity: "medium", controls: [A01],
     fix: "Redirect only to paths on your own site, or check the target against a list of allowed hosts.",
     note: "Attackers send people a link to your site that bounces them to a phishing page (open redirect, CWE-601).", extensions: CODE,
