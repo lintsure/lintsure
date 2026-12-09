@@ -2,7 +2,7 @@
 
 All notable changes to Lintsure. Also on the website: [lintsure.com/changelog](https://lintsure.com/changelog).
 
-## Unreleased
+## 0.3.22 · 2026-12-09 · Rust, 137 rules and three rounds of review on public projects
 
 ### Added
 - Lintsure now reads Rust: `.rs` files and `Cargo.toml`. The rules you know apply, read the Rust way: SQL built with `format!`, a shell started with `-c` and a built command, certificate checks switched off in reqwest, native-tls, openssl or rustls, an open origin with credentials in actix-cors, tower-http, warp or rocket_cors, a password hashed with MD5, SHA-1 or plain SHA-2, weak ciphers, a signing secret or an encryption key written in the code, a fixed nonce, a secret in a print or log macro, and a dependency with no version limit or taken from a git branch.
@@ -19,7 +19,20 @@ All notable changes to Lintsure. Also on the website: [lintsure.com/changelog](h
 - Unit tests inside a source file (`#[cfg(test)]`, `#[test]`) are read like test files: for secrets only.
 - When most of a project is in a language Lintsure has only a few checks for, the result says so. "No gaps" no longer reads as a pass there.
 
+- Two more rules, 137 in all: a sign-in token kept in `localStorage` or `sessionStorage` (`web.token-in-browser-storage`), and a webhook that checks a signature with no timestamp or event id to stop the same request being sent again (`webhook.no-replay-check`). Both are Partial.
+- Every finding says what kind it is: a vulnerability, hardening (a protective step that is missing, such as a timeout or a pinned version) or repo hygiene. The terminal and the report show hardening under its own heading. Nothing is hidden. The JSON field is `category`.
+- A finding fed by a request value read on another line records that line in `evidence.valueFromLine`. It holds a line number and no code.
+- `lintsure rules check` fails when `AGENTS.md`, `CLAUDE.md` or another synced file no longer matches `.lintsure/rules.yml`, so a rules change with no sync can fail CI. `lintsure rules sync`, `list` and `unsync` run the same helper the rules skill uses.
+- `lintsure deps` also asks npm and PyPI whether the packages named in skill and instruction files exist. A made-up name can be registered by someone else. It sends package names only, and only after `--yes`. A scan still makes no network calls.
+- Agent instruction rules read Devin Desktop's folders (`.devin/rules`, `.devin/skills`, `.devin/workflows`, `global_rules.md`) beside the older `.windsurf` ones, and `AGENT.md`, `AGENTS.local.md` and `CLAUDE.local.md`.
+
 ### Changed
+- A certificate check switched off (`transport.tls-verify-off`) is shown by default, since the switch is written out in the code. A client that only talks to the same machine is left alone.
+- A shell command or SQL query built from a value read from the request a few lines above is shown by default. It stays Partial.
+- `upload.unrestricted` reads the whole call. A size limit with no type filter, or the other way round, is Partial.
+- Three rounds of review on public projects tightened about twenty-five rules that were wrong in the same way more than once. Among them: a GraphQL variable named `$where`, a Docker build stage that is not the last one, an image whose start script steps down from root, help text a script prints, a CI job's own container, a Docker socket path that is not a mount, an archive the program fetched itself, a base branch name in a workflow, an action published by the project's own organisation, a course's starter files, and an `unsafe` reason written above the statement. Every finding the reviewers called true is still reported.
+- JSON and YAML files in detection-rule folders are read as text about risks, not as code.
+- A repo hygiene finding names the missing file with no line number in the terminal list.
 - Cargo's `target` folder is skipped.
 
 ## 0.3.21 · 2026-12-06 · Plugin 0.3.11 and easier to find on npm
