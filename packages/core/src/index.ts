@@ -569,6 +569,9 @@ export function policyFingerprint(p: { frameworks: string[]; rules: { id: string
 
 export async function scan(root: string, frameworks: FrameworkId[] = ALL_FRAMEWORKS, opts: ScanOptions = {}): Promise<Report> {
   const config = await readConfig(root);
+  // The project's own organisation, read from its git remote. An action that organisation publishes is the project's
+  // own code kept in another repo, not a third party's (0.3.22 review). Read from a file; nothing is contacted.
+  const ownOrg = await readFile(join(root, ".git", "config"), "utf8").then((t) => /url\s*=\s*\S*github\.com[:/]([\w.-]+)\//i.exec(t)?.[1]?.toLowerCase() ?? null).catch(() => null);
   const { ignore } = config;
   // Packs are registered for the whole process; this scan uses only the ones its own config lists.
   const ownPacks = new Set(config.packs ?? []);
@@ -734,6 +737,7 @@ export async function scan(root: string, frameworks: FrameworkId[] = ALL_FRAMEWO
         if (r.unlessInKey && r.unlessInKey.test(enclosingKey(lines, i))) return;
         if (DEV_BRANCH_RULES.has(r.id) && inDevBranch(lines, i)) return;
         if (r.id === "pii.logged" && viaMasker(probe)) return;
+        if (r.id === "ci.action-unpinned" && ownOrg && text.toLowerCase().replace(/["']/g, "").includes(`uses: ${ownOrg}/`)) return;
         if (inTests && secret && PLACEHOLDER.test(text)) return; // password="test_password", token="xoxb-test-..."
         if (inTests && /PRIVATE KEY/.test(text)) return; // test keys and certificates are fixtures by design (review P24)
         if (REVIEWED.test(text) || (!secret && otherLinter(text, r.id))) { usedMarks.add(`${file}:${i + 1}`); return; } // someone already looked at this line and marked it

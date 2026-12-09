@@ -1768,3 +1768,23 @@ test("second-round fixes: start scripts that drop root, printed help text, CI jo
   assert.deepEqual(ft("docker.socket-mounted", ['    volumes: ["/var/run/docker.sock:/var/run/docker.sock"]', '  args: ["run", "-v", "/var/run/docker.sock:/var/run/docker.sock"]']), [1, 2]);
   assert.deepEqual(dockerRunsAsRoot(L('FROM debian:12 AS build\nRUN gosu nobody make\nFROM debian:12\nCMD ["/app"]')), [3], "a step-down in an earlier stage does not count");
 });
+
+// 0.3.22 review, third round: what three judges agreed was wrong on the last sample.
+test("third-round fixes: the project's own actions, course starters, same-machine clients, a reason above the statement", async () => {
+  const R = await import("../src/rules/rust.js"), L = (t: string) => t.split("\n");
+  assert.deepEqual(R.rustUnsafe(L("    // The length was checked above, and the new slice stays within those bounds.\n    let wide: &[u16] =\n        unsafe { std::slice::from_raw_parts(p, n) };")), []);
+  assert.deepEqual(R.rustUnsafe(L("    // Build the wide string.\n    let wide: &[u16] =\n        unsafe { std::slice::from_raw_parts(p, n) };")), [3]);
+  assert.deepEqual(R.rustUnsafe(L("    quote! {\n        unsafe impl #foundations::NativeElement for #ident {}\n    }")), []);
+  assert.ok(rules.find((r) => r.id === "rust.unfinished-code")!.unlessPath!.test("course/stage4/starter/stage4.rs"));
+  assert.ok(!rules.find((r) => r.id === "rust.unfinished-code")!.unlessPath!.test("src/starter_kit.rs"));
+  const near = rules.find((r) => r.id === "transport.tls-verify-off")!.unlessNear!;
+  assert.ok(near.test('let url = format!("https://127.0.0.1:{port}/rpc");')); assert.ok(!near.test('let url = "https://api.example.com";'));
+  const { mkdtemp, mkdir, writeFile, rm } = await import("node:fs/promises"), { tmpdir } = await import("node:os");
+  const dir = await mkdtemp(join(tmpdir(), "ls-own-"));
+  await mkdir(join(dir, ".git")); await mkdir(join(dir, ".github", "workflows"), { recursive: true });
+  await writeFile(join(dir, ".git", "config"), '[remote "origin"]\n\turl = https://github.com/Acme/app.git\n');
+  await writeFile(join(dir, ".github", "workflows", "ci.yml"), "jobs:\n  a:\n    steps:\n      - uses: acme/shared-actions/cache@main\n      - uses: someone-else/cache@v2\n");
+  const lines = (await coreScan(dir)).findings.filter((f) => f.ruleId === "ci.action-unpinned").map((f) => f.line);
+  await rm(dir, { recursive: true, force: true });
+  assert.deepEqual(lines, [5], "the project's own organisation is not a third party; anyone else still is");
+});

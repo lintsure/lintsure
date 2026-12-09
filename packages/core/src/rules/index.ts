@@ -214,6 +214,8 @@ export const rules: Rule[] = [
     ],
     fix: "Remove the override and trust a proper certificate. For self-signed certs in tests, scope it to the test only.",
     note: "With checks off, anyone on the network path can read or change the traffic.",
+    // A client that only talks to this machine has no network path for someone to sit on (0.3.22 review: 2 of 2 wrong).
+    unlessNear: /\b(127\.0\.0\.1|localhost|loopback)\b|\[::1\]/i,
     // Scripts and Dockerfiles switch the check off too: curl -k, curl --insecure, wget --no-check-certificate.
     extensions: [...CODE, ".env", ".sh", ".bash", "", ".java", ".kt", ".swift", ".go", ".dart"],
     test: (l) => (/\bcurl\b[^|;&\n]*\s(-[sSfLIvO#]*k[sSfLIvO#]*|--insecure)(\s|$)|\bwget\b[^|;&\n]*--no-check-certificate\b/.test(l) && !/^\s*#|localhost|127\.0\.0\.1/.test(l)) || NATIVE_TLS_OFF.test(l) || /rejectUnauthorized\s*:\s*false|NODE_TLS_REJECT_UNAUTHORIZED\s*[=:]\s*["']?0|\b(requests|httpx|session|client|Client|AsyncClient|urlopen)\b.*\bverify\s*=\s*False|InsecureSkipVerify\s*:\s*true|verify_mode\s*=\s*ssl\.CERT_NONE|cert_reqs\s*=\s*ssl\.CERT_NONE/.test(l), // naming CERT_NONE in a settings map isn't switching it on
