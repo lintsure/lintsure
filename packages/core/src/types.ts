@@ -109,6 +109,10 @@ export interface Finding {
   /** JS/TS files: whether an entry point (route, API handler, middleware, server action, function) reaches this file
    *  through the project's imports, with the chain. "unknown" when an import Lintsure couldn't resolve might lead here. */
   reach?: { status: "entry" | "reachable" | "unreachable" | "unknown"; via?: string[] };
+  /** What kind of finding this is: a flaw someone could use, a protective step that is missing, or repo housekeeping. */
+  category?: "vulnerability" | "hardening" | "hygiene";
+  /** Where the request value on the flagged line was read, when Lintsure followed it there. A line number, never code. */
+  evidence?: { valueFromLine: number };
   /** Set when .lintsure/baseline.json exists: whether the finding is new since then. */
   change?: "new" | "unchanged";
   /** Set when a person accepted this finding in .lintsure/accepted.yaml. */

@@ -11,11 +11,11 @@ import { createInterface } from "node:readline/promises";
 import { AGENTS, CONNECT_NOTE, MANUAL, callingAgent, detected, status, pick, plan, setup, undo, staleMcp } from "./agents.js";
 import { parseActivity, toOtlp } from "./otel.js";
 import { sendRun } from "./send.js";
-import { ALL_FRAMEWORKS, BASELINE_FILE, DISCLAIMER, QUESTIONS, RULES_VERSION, classify, classifyAnswer, explainFramework, explainRule, getKnowledge, planAnswer, rules, isHygiene, isNonShipping, isOpen, nextSteps, readConfig, scan, toAssessmentHtml, toBaseline, toMarkdown, toSarif, type FrameworkId } from "@lintsure/core";
+import { ALL_FRAMEWORKS, BASELINE_FILE, DISCLAIMER, QUESTIONS, RULES_VERSION, classify, classifyAnswer, explainFramework, explainRule, getKnowledge, planAnswer, rules, isHardening, isHygiene, isNonShipping, isOpen, nextSteps, readConfig, scan, toAssessmentHtml, toBaseline, toMarkdown, toSarif, type FrameworkId } from "@lintsure/core";
 
 import { choose, chooseMany, vis } from "./menu.js";
 import { installSkills, recordSkills, removeSkills, RULES_HELPER, skillFolders, skills } from "./skills.js";
-import { advisories, pinned } from "./deps.js";
+import { advisories, missing, pinned, skillPackages } from "./deps.js";
 import { GUARD_AGENTS, PLUGIN_TAG, claudeCli, installGuards, pluginHome, planGuards, removeGuards } from "./plugin.js";
 
 // The old Windows console can't draw block, line or diamond characters reliably, so it gets plain ones.
@@ -425,12 +425,27 @@ async function main(argv: string[]): Promise<number> {
     const root = resolve(raw.find((a) => !a.startsWith("--")) ?? ".");
     if (!existsSync(root)) { console.error(`No folder at ${root}.`); return 2; }
     const { found, files } = await pinned(root);
-    if (!found.length) { console.log("No package-lock.json or pinned requirements.txt at the top of this folder, so there is nothing to look up."); return 0; }
-    console.log(`This asks the public database at api.osv.dev about ${found.length} package${found.length === 1 ? "" : "s"} from ${files.join(" and ")}.\nIt sends package names and versions. It never sends code, file names or anything else from this project.`);
+    // Packages that skill and instruction files tell an agent to install: checked for existence, since a made-up name
+    // can be registered by someone else.
+    const named = await skillPackages(root), names = new Set(named.map((n) => `${n.ecosystem}:${n.name}`)).size;
+    if (!found.length && !named.length) { console.log("No package-lock.json or pinned requirements.txt at the top of this folder, and no install command in a skill or instruction file, so there is nothing to look up."); return 0; }
+    if (found.length) console.log(`This asks the public database at api.osv.dev about ${found.length} package${found.length === 1 ? "" : "s"} from ${files.join(" and ")}.\nIt sends package names and versions. It never sends code, file names or anything else from this project.`);
+    if (named.length) console.log(`${found.length ? "\nIt also asks" : "This asks"} registry.npmjs.org and pypi.org whether ${names} package${names === 1 ? "" : "s"} named in skill and instruction files exist${names === 1 ? "s" : ""}.\nIt sends the package names. It never sends code, file names or anything else from this project.`);
     if (!raw.includes("--yes")) {
       console.log("\nNothing sent yet. To run it: lintsure deps --yes");
       if (viaMenu && process.stdin.isTTY && process.stdout.isTTY) { console.log(""); const ran = await offer([{ text: `${"Send the names and look them up".padEnd(54)}lintsure deps --yes`, run: ["deps", ...raw, "--yes"] }], !process.env.NO_COLOR && process.env.TERM !== "dumb"); if (ran !== undefined) return ran; }
       return 0;
+    }
+    if (named.length) {
+      let gone: Awaited<ReturnType<typeof missing>>;
+      try { gone = await missing(named); }
+      catch (e) { console.error(`\nCouldn't check the package names (${e instanceof Error ? e.message : e}). Nothing else was tried.`); return 2; }
+      if (gone.length) {
+        console.log("");
+        for (const g of gone) console.log(`${`${g.name} (${g.ecosystem})`.padEnd(44)} not on the registry  ${g.file}:${g.line}`);
+        console.log(`\n${gone.length} install command${gone.length === 1 ? " names a package" : "s name packages"} that the registry does not have. Check the name: if it was made up, anyone can register it and an agent that follows the file would install their code.`);
+      } else console.log(`\nEvery package named in skill and instruction files (${names}) is on its registry.`);
+      if (!found.length) return gone.length ? 1 : 0;
     }
     let hits: Awaited<ReturnType<typeof advisories>>;
     try { hits = await advisories(found); }
@@ -787,14 +802,15 @@ async function main(argv: string[]): Promise<number> {
   const hygiene = open.filter(isHygiene).length;
   if (report.record) console.log(`Record ${report.record.id} · ${report.record.createdAt.replace("T", " ").slice(0, 16)} UTC · ${report.record.counts.checkPoints} check points${report.policy ? ` · Policy #${report.policy.fingerprint}` : ""}`);
   // A check mark only when nothing is open: "✓ 3 gaps" read as a pass.
-  console.log(`${open.length ? "!" : "✓"} ${open.length} open findings${hygiene ? ` (${open.length - hygiene} in the code, ${hygiene} repo hygiene)` : ""} · ${n("gap")} gap · ${n("partial")} partial${accepted ? ` · ${accepted} accepted` : ""} · ${report.met.length} rules met · ${report.outside.length} outside code`);
+  console.log(`${open.length ? "!" : "✓"} ${open.length} open findings${hygiene ? ` (${open.length - hygiene} in the code${open.some(isHardening) ? `, of which ${open.filter(isHardening).length} hardening` : ""}, ${hygiene} repo hygiene)` : ""} · ${n("gap")} gap · ${n("partial")} partial${accepted ? ` · ${accepted} accepted` : ""} · ${report.met.length} rules met · ${report.outside.length} outside code`);
   console.log(`  Read ${report.filesChecked} file${report.filesChecked === 1 ? "" : "s"}${report.filesSkipped ? `, skipped ${report.filesSkipped} (over 1 MB, binary or unreadable)` : ""}`);
   if (report.diffBase) console.log(`  Only lines changed since ${report.diffBase}`);
   { const far = open.filter((f) => f.reach?.status === "unreachable" && !isHygiene(f)).length; if (far) console.log(`  ${far} of the findings in the code ${far === 1 ? "is" : "are"} in files no route or entry point reaches (ranked lower in the report)`); }
   if (report.held) console.log(`  ${report.held} more at medium confidence: run with --all to see ${report.held === 1 ? "it" : "them"}`);
   if (report.baseline) console.log(`  Since the baseline of ${report.baseline.created}: ${report.baseline.newCount} new, ${report.baseline.fixed.length} fixed, ${report.baseline.unchangedCount} unchanged`);
   // Findings in the code first; repo hygiene under its own label (sort is stable, so file order holds within each group).
-  const listed = [...report.findings].sort((a, b) => +isHygiene(a) - +isHygiene(b));
+  const group3 = (f: { ruleId: string }) => (isHygiene(f) ? 2 : isHardening(f) ? 1 : 0);
+  const listed = [...report.findings].sort((a, b) => group3(a) - group3(b));
   // For a person at a terminal the findings stand apart from the summary and the notes: a ruled heading per group, each
   // file on its own line, and the status in colour. Piped output keeps one line per finding, which other tools read.
   const pretty = (process.stdout.isTTY || !!process.env.FORCE_COLOR) && !rest.includes("--github");
@@ -837,7 +853,8 @@ async function main(argv: string[]): Promise<number> {
       : inCode.every((f) => f.severity === "low") ? paint("1;33", inCode.length === 1 ? "A minor finding, worth a look." : "Minor findings, worth a look.")
       : paint("1;33", "Worth a look.");
     console.log(`\n${headline}`);
-    group("Findings in the code", listed.filter((f) => !isHygiene(f)));
+    group("Findings in the code", listed.filter((f) => !isHygiene(f) && !isHardening(f)));
+    group("Hardening: a protective step that is missing, not a flaw someone can use today", listed.filter(isHardening));
     group("Repo hygiene: housekeeping, not flaws in the code", listed.filter(isHygiene));
     if (first.length) {
       console.log(ruled(`Start here (${first.length} of ${inCode.length})`));
@@ -845,7 +862,7 @@ async function main(argv: string[]): Promise<number> {
       if (inCode.length > first.length) console.log(`\n  ${paint("2", `The fix for every finding is in ${resolve("lintsure-report.md")}`)}`);
     }
     console.log(ruled("What next") + "\n");
-  } else for (const f of listed) console.log(`${f === listed.find(isHygiene) ? "Repo hygiene (housekeeping, not flaws in the code):\n" : ""}${(f.accepted && !f.accepted.expired ? "accepted" : f.status).padEnd(8)} ${vis(f.file)}${f.ruleId.startsWith("repo.") ? " (missing)" : `:${f.line}`}  ${f.title}${f.change === "new" ? "  (new)" : ""}`);
+  } else for (const f of listed) console.log(`${f === listed.find(isHygiene) ? "Repo hygiene (housekeeping, not flaws in the code):\n" : f === listed.find(isHardening) ? "Hardening (a protective step that is missing, not a flaw someone can use today):\n" : ""}${(f.accepted && !f.accepted.expired ? "accepted" : f.status).padEnd(8)} ${vis(f.file)}${f.ruleId.startsWith("repo.") ? " (missing)" : `:${f.line}`}  ${f.title}${f.change === "new" ? "  (new)" : ""}`);
   if (rest.includes("--github")) for (const f of open) {
     const msg = `${f.title}. Proposed change, needs your approval: ${f.proposal.what}`.replace(/%/g, "%25").replace(/\r?\n/g, " ");
     console.log(`::${f.status === "gap" ? "error" : "warning"} file=${f.file.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A").replace(/:/g, "%3A").replace(/,/g, "%2C")},line=${f.line},title=Lintsure ${f.ruleId}::${msg}`);

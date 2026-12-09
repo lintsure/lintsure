@@ -582,7 +582,7 @@ export async function scan(root: string, frameworks: FrameworkId[] = ALL_FRAMEWO
   // Secrets found in quoted material inside a JSON data file ("file:line"): shown with --all, like secrets in tests.
   const quoted = new Set<string>();
   // Partial findings whose value was read from the request a few lines up: shown by default like the Gap ones.
-  const fed = new Set<string>();
+  const fed = new Map<string, number>();
   let filesChecked = 0, checkPoints = 0, nonShipping = 0;
   const perRule: Record<string, number> = {};
   const all = await listFiles(root, ignore);
@@ -593,7 +593,7 @@ export async function scan(root: string, frameworks: FrameworkId[] = ALL_FRAMEWO
     const file = r.repoTest!(paths);
     if (!file) continue;
     const controls = r.controls.filter((c) => frameworks.includes(c.framework));
-    findings.push({ id: "", ruleId: r.id, file, line: 1, status: r.status, severity: r.severity, title: r.title, controls, fix: r.fix, note: r.note,
+    findings.push({ id: "", ruleId: r.id, file, line: 1, status: r.status, severity: r.severity, title: r.title, controls, fix: r.fix, note: r.note, category: categoryOf({ ruleId: r.id }),
       proposal: proposalFor({ file, line: 1, title: r.title, fix: r.fix, note: r.note, controls }), fingerprint: fingerprint(r.id, file, ""),
       ...(r.status === "partial" ? { unseen: r.unseen ?? UNSEEN } : {}) });
   }
@@ -728,7 +728,7 @@ export async function scan(root: string, frameworks: FrameworkId[] = ALL_FRAMEWO
         if (example[i] && !(secret && !PLACEHOLDER.test(text))) return;
         let hit = r.test!(text), probe = text;
         if (!hit && HOP_RULES.has(r.id)) { const h = hopLine(lines, i, (tainted ??= taintedNames(lines))); if (h && r.test!(h)) { hit = "partial"; probe = h; } }
-        if (hit === "partial" && REQUEST_SINK_RULES.has(r.id)) { const h = hopLine(lines, i, (tainted ??= taintedNames(lines))); if (h && r.test!(h) === true) fed.add(`${r.id}|${file}:${i + 1}`); }
+        if (hit === "partial" && REQUEST_SINK_RULES.has(r.id)) { const h = hopLine(lines, i, (tainted ??= taintedNames(lines))); if (h && r.test!(h) === true) fed.set(`${r.id}|${file}:${i + 1}`, Math.min(...[...tainted].filter(([n, at]) => at < i && new RegExp(`\\b${n}\\b`).test(text)).map(([, at]) => at + 1))); }
         if (hit && SINK_RULES.has(r.id) && !BUILDS_TEXT.test(probe) && !r.test!(codeOnly(probe))) return;
         if (!hit || (r.unlessNear && lines.slice(Math.max(0, i - 8), i + 4).some((l) => r.unlessNear!.test(l)))) return;
         if (r.unlessInKey && r.unlessInKey.test(enclosingKey(lines, i))) return;
@@ -808,7 +808,11 @@ export async function scan(root: string, frameworks: FrameworkId[] = ALL_FRAMEWO
   }
   // A rule that fired still counts as checked (not Met) even when its findings are held back or outside the diff.
   const hit = new Set(unique.map((f) => f.ruleId));
-  for (const f of unique) { const s = config.rules[f.ruleId]; if (s && s !== "off") f.severity = s; }
+  for (const f of unique) {
+    const s = config.rules[f.ruleId]; if (s && s !== "off") f.severity = s;
+    f.category = categoryOf(f);
+    const from = fed.get(`${f.ruleId}|${f.file}:${f.line}`); if (from && Number.isFinite(from)) f.evidence = { valueFromLine: from };
+  }
   const showAll = opts.all ?? config.show === "all";
   const medium = new Set(active.filter((r) => r.confidence === "medium").map((r) => r.id));
   // A key in a test or fixture file is usually a fake one (0 of 15 sampled were real): shown only with --all.
@@ -907,6 +911,13 @@ function recordLines(r: Report): string[] {
 // but routine, and they would bury findings in the code.
 const HYGIENE_RULES = new Set(["ci.action-unpinned", "repo.no-sbom", "repo.no-security-policy", "repo.no-dependency-updates", "docker.runs-as-root", "docker.image-unpinned", "docker.copies-everything"]);
 export const isHygiene = (f: { ruleId: string }) => HYGIENE_RULES.has(f.ruleId);
+// Hardening: a protective step that is missing. True as stated and worth doing, but on its own it is not a flaw someone
+// can use today, so reports show it apart from the findings that are (0.3.22 review: reviewers at large teams make the
+// same split, and counting both as one number overstates how urgent a report is).
+const HARDENING_RULES = new Set(["deps.unpinned-version", "http.no-timeout", "llm.no-output-limit", "auth.no-rate-limit", "jwt.no-algorithm-pin", "html.script-no-sri",
+  "ai.call-not-logged", "ci.scan-cannot-fail", "rust.unsafe-unexplained", "rust.unsafe-fn-undocumented", "rust.unfinished-code", "error.empty-catch", "server.binds-all-interfaces"]);
+export const isHardening = (f: { ruleId: string }) => HARDENING_RULES.has(f.ruleId);
+export const categoryOf = (f: { ruleId: string }): "vulnerability" | "hardening" | "hygiene" => (isHygiene(f) ? "hygiene" : isHardening(f) ? "hardening" : "vulnerability");
 
 // A file name is written inside backticks: a backtick or a line break in it would end the code span and let the name add its own Markdown.
 const mdPath = (s: string) => s.replace(/[\x00-\x1f\x60]/g, "?");
@@ -919,12 +930,13 @@ export function toMarkdown(r: Report): string {
     ...recordLines(r),
     `## Findings (${r.findings.length - hygiene.length})`, "",
   ];
+  { const hard = r.findings.filter(isHardening).length; if (hard) lines.push(`${hard} of these ${hard === 1 ? "is" : "are"} hardening: a protective step that is missing, not a flaw someone can use today.`, ""); }
   if (r.baseline) lines.splice(lines.length - 2, 0, `Since the baseline of ${r.baseline.created}: ${r.baseline.newCount} new, ${r.baseline.fixed.length} fixed, ${r.baseline.unchangedCount} unchanged.`, "");
   if (r.findings.length === hygiene.length) lines.push(hygiene.length ? "No findings in the code from the current rules. Repo hygiene items follow." : "No issues found by the current rules.", "");
   // Fix first: Gaps before Partials, then by severity; file order within each group.
   // Within the same status and risk level, code that no route, handler or entry point reaches comes after code that is
   // reached. A tie-break only: reachability misses dynamic imports, so it never hides or demotes a finding across levels.
-  const rank = (f: Finding) => (isHygiene(f) ? 6 : 0) + (f.status === "gap" ? 0 : 3) + ({ high: 0, medium: 1, low: 2 } as const)[f.severity] + (f.reach?.status === "unreachable" ? 0.5 : 0);
+  const rank = (f: Finding) => (isHygiene(f) ? 6 : 0) + (isHardening(f) ? 0.25 : 0) + (f.status === "gap" ? 0 : 3) + ({ high: 0, medium: 1, low: 2 } as const)[f.severity] + (f.reach?.status === "unreachable" ? 0.5 : 0);
   const sorted = [...r.findings].sort((a, b) => rank(a) - rank(b));
   for (const f of sorted) lines.push(
     ...(f === sorted[r.findings.length - hygiene.length] ? [`## Repo hygiene (${hygiene.length})`, "", "Housekeeping for the repo, not flaws in the code. Findings in the code come first.", ""] : []),

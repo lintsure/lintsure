@@ -193,7 +193,16 @@ const undone = inFx("fix", "--undo");
 assert.ok(undone.stdout.includes("back   src/agent.ts") && readFileSync(fxFile, "utf8") === unsafe && !existsSync(fxFile + ".lintsure-backup") && inFx("fix", "--undo").stdout.includes("Nothing to undo"), "fix --undo restores the original");
 rmSync(fx, { recursive: true, force: true });
 // lintsure deps: reads the lockfile, says what it would send, and sends nothing without --yes.
-const { fromPackageLock, fromRequirements, advisories } = await import(new URL("../packages/cli/dist/src/deps.js", import.meta.url).href);
+const { fromPackageLock, fromRequirements, advisories, namedPackages, missing } = await import(new URL("../packages/cli/dist/src/deps.js", import.meta.url).href);
+// Install commands in a skill file name packages; a file passed with -r, a path and a bare command name nothing.
+{
+  const got = namedPackages("Run `npx -y fast-csv-tool@2` then `pip install -r requirements.txt`.\nnpm install @acme/kit left-pad\nuvx made-up-linter --fix\npip install -e .", "skills/x/SKILL.md").map((n) => `${n.ecosystem}:${n.name}:${n.line}`);
+  assert.deepEqual(got, ["npm:fast-csv-tool:1", "npm:@acme/kit:2", "PyPI:made-up-linter:3"], "names found in install commands");
+  const asked = [], fake = async (url) => { asked.push(url); return { ok: !url.includes("made-up"), status: url.includes("made-up") ? 404 : 200 }; };
+  const gone = await missing([{ name: "left-pad", ecosystem: "npm", file: "a", line: 1 }, { name: "made-up-linter", ecosystem: "PyPI", file: "a", line: 2 }, { name: "left-pad", ecosystem: "npm", file: "b", line: 9 }], fake);
+  assert.deepEqual(gone.map((g) => g.name), ["made-up-linter"], "only the name the registry does not have");
+  assert.equal(asked.length, 2, "one request per distinct name"); assert.ok(asked.every((u) => !u.includes("SKILL")), "names only, no file names");
+}
 const lock = JSON.stringify({ packages: { "": { name: "app", version: "1.0.0" }, "node_modules/left-pad": { version: "1.3.0" }, "node_modules/a/node_modules/@scope/b": { version: "2.0.0" }, "node_modules/local": { link: true } } });
 assert.deepEqual(fromPackageLock(lock).map((p) => `${p.name}@${p.version}`), ["left-pad@1.3.0", "@scope/b@2.0.0"], "the project itself and linked workspaces are left out");
 assert.deepEqual(fromRequirements("requests==2.33.0\nflask>=2\n# note\nuvicorn[standard]==0.30.1\n").map((p) => `${p.name}@${p.version}`), ["requests@2.33.0", "uvicorn@0.30.1"], "only exact pins can be looked up");

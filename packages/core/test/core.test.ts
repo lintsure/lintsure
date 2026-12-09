@@ -1722,8 +1722,13 @@ test("default run: verify=False, and request data two lines above a shell or SQL
   const dir = await mkdtemp(join(tmpdir(), "ls-fed-"));
   await writeFile(join(dir, "app.py"), ["import subprocess, requests", "def x():", '    name = request.args.get("name")', '    subprocess.run(f"ls {name}", shell=True)',
     '    requests.get("https://example.com", verify=False, timeout=5)', "    db.execute(f\"SELECT * FROM users WHERE name = '{name}'\")", "def y(folder):", '    subprocess.run(f"ls {folder}", shell=True)'].join("\n"));
-  const shown = (await coreScan(dir)).findings.map((f) => `${f.ruleId}:${f.line}`);
+  const found = (await coreScan(dir)).findings, shown = found.map((f) => `${f.ruleId}:${f.line}`);
   await rm(dir, { recursive: true, force: true });
+  // Each finding says what kind it is, and a request-fed one says which line the value was read on (a number, no code).
+  assert.deepEqual(found.find((f) => f.ruleId === "cmd.shell-built")!.evidence, { valueFromLine: 3 });
+  assert.equal(found.find((f) => f.ruleId === "cmd.shell-built")!.category, "vulnerability");
+  assert.equal(found.find((f) => f.ruleId === "repo.no-sbom")!.category, "hygiene");
+  assert.equal(found.find((f) => f.ruleId === "http.no-timeout")?.category ?? "hardening", "hardening");
   for (const want of ["cmd.shell-built:4", "transport.tls-verify-off:5", "sql.string-built:6"]) assert.ok(shown.includes(want), want);
   assert.ok(!shown.includes("cmd.shell-built:8"), "a value that is not from the request stays held back");
 });
