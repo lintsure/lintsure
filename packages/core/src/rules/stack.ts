@@ -15,6 +15,8 @@ const SYSTEM_SCHEMA = /^(auth|storage|realtime|extensions|supabase_\w+|pg_\w+|gr
 /** Tables created in this SQL file with no "enable row level security" for them in the same file. Pure. */
 export function tablesWithoutRls(lines: string[], shared?: string): number[] {
   const text = (shared ?? lines.join("\n")).toLowerCase();
+  // A loop that builds the statement for every table covers them all: format('alter table %I enable row level security', t).
+  if (/format\(\s*'[^']*alter\s+table\s+[^']*%[is][^']*enable\s+row\s+level\s+security/.test(text)) return [];
   const out: number[] = [];
   lines.forEach((l, i) => {
     const m = /^\s*create\s+table\s+(if\s+not\s+exists\s+)?([\w."]+)/i.exec(l);
@@ -81,7 +83,7 @@ export function publicSecretName(n: string): boolean {
 }
 
 // Route files for sign-in, sign-up, one-time codes and password resets (Next.js, SvelteKit, Remix, Express-style folders).
-const AUTH_ROUTE = /(^|\/)(api\/|app\/|routes\/|pages\/api\/|server\/|functions\/)(.*\/)?[^/]*(login|log-in|signin|sign-in|signup|sign-up|(?<![\w-])register(?![\w-])|otp|one-time|magic-link|reset-password|forgot-password|password-reset|verify-code|2fa|mfa)[^/]*(\/[^/]+)?\.[cm]?[jt]s$/i;
+const AUTH_ROUTE = /(^|\/)(api\/|app\/|routes\/|pages\/api\/|server\/|functions\/)(.*\/)?[^/]*((?<![\w-])auth(?![\w-])|login|log-in|signin|sign-in|signup|sign-up|(?<![\w-])register(?![\w-])|otp|one-time|magic-link|reset-password|forgot-password|password-reset|verify-code|2fa|mfa)[^/]*(\/[^/]+)?\.[cm]?[jt]s$/i;
 const LIMITER = /rate.?limit|ratelimiter|throttl|slowDown|slow-down|@upstash\/ratelimit|rate-limiter-flexible|@arcjet|limiter\b|express-brute|bottleneck/i;
 // Auth providers that limit sign-in attempts on their own servers: the route only hands the request over.
 const PROVIDER_AUTH = /\bauth\.signInWith\w*\(|\bauth\.signUp\(|\bauth\.resetPasswordForEmail\(|@clerk\/|\bclerkClient\b|auth0|firebase\/auth|signInWithEmailAndPassword|cognito|@aws-amplify\/auth|stytch|workos/i;

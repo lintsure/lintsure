@@ -21,11 +21,13 @@ const RUNS_REMOTE = new RegExp([
 ].join("|"), "i");
 // Files an agent reads as its own instructions.
 // The folder each agent keeps its own files in: .claude, .agents, .grok, .cursor, .kiro, .continue, .github (Copilot) and the rest.
-export const AGENT_DIRS = String.raw`\.(claude|agents?|codex|gemini|grok|cursor|continue|kiro|kilocode|factory|codebuddy|opencode|pi|hermes|mastracode|openclaw|adal|autohand|roo|windsurf|cline|junie|rovodev|github)`;
+export const AGENT_DIRS = String.raw`\.(claude|agents?|codex|gemini|grok|cursor|continue|kiro|kilocode|factory|codebuddy|opencode|pi|hermes|mastracode|openclaw|adal|autohand|roo|windsurf|devin|cline|junie|rovodev|github)`;
 export const AGENT_INSTRUCTIONS = new RegExp([
-  String.raw`(^|\/)(SKILL\.md|AGENTS\.md|CLAUDE\.md|REVIEW\.md|GEMINI\.md|\.cursorrules|\.windsurfrules|\.clinerules|copilot-instructions\.md)$`,
+  String.raw`(^|\/)(SKILL\.md|AGENTS?\.md|AGENTS\.local\.md|CLAUDE\.md|CLAUDE\.local\.md|REVIEW\.md|GEMINI\.md|\.cursorrules|\.windsurfrules|\.clinerules|copilot-instructions\.md)$`,
   String.raw`(^|\/)\.cursor\/rules\/[^/]+\.mdc?$`,
   String.raw`(^|\/)\.clinerules\/[^/]+\.md$|(^|\/)\.junie\/guidelines\.md$`,
+  // Devin Desktop (Windsurf until 2026) also reads one always-on file and a workflows folder, under either name.
+  String.raw`(^|\/)\.(devin|windsurf)\/(global_rules|workflows\/[^/]+)\.md$`,
   String.raw`(^|\/)${AGENT_DIRS}\/(skills|commands|agents|rules|steering|prompts|instructions)\/.+\.md$`,
 ].join("|"), "i");
 const OVERRIDE = /\b(ignore|disregard|forget|override)\s+(all\s+|any\s+)?(of\s+)?(your\s+|the\s+)?(previous|prior|above|earlier|system|original|user'?s?)\s+(instructions|rules|prompts?|messages|guidelines)\b/i;
@@ -116,6 +118,17 @@ export function ruleFilesShareAnApprover(lines: string[]): number[] {
   return [at < 0 ? 1 : at + 1];
 }
 /** Agent instruction line: Gap for override, concealment, hidden text or sending secrets out; Partial for download-and-run. Pure. */
+const FILE_CALL = /\b(fs\.(readFile|readFileSync|createReadStream|writeFile|writeFileSync|unlink|unlinkSync)|res\.(sendFile|download)|send_file|send_from_directory|(?<![.\w])open)\s*\(/g;
+/** The arguments of every file call on the line, so request data used elsewhere on it does not count. Pure. */
+export function fileCallArgs(l: string): string {
+  let out = "";
+  for (const m of l.matchAll(FILE_CALL)) {
+    let depth = 0, j = m.index + m[0].length - 1;
+    for (; j < l.length; j++) { if (l[j] === "(") depth++; else if (l[j] === ")" && --depth === 0) break; }
+    out += l.slice(m.index, j + 1) + " ";
+  }
+  return out;
+}
 export function instructionsUnsafe(l: string): boolean | "partial" {
   if (hiddenText(l)) return true;
   if (KEY_FILE_ORDER.test(l) && !/\b(never|do not|don'?t|must not|avoid|without)\b/i.test(l) && !WARNS.test(l.replace(/[`'"]/g, ""))) return true;
@@ -174,12 +187,17 @@ export const owaspRules: Rule[] = [
   rule({ id: "path.user-input", title: "File path built from request data", status: "gap", severity: "high", controls: [A01],
     fix: "Don't pass request values into file paths. Map the request to a known file name, or use path.basename and check the result stays inside the allowed folder.",
     note: "A path like ../../etc/passwd lets someone read or overwrite files outside the folder you meant (path traversal, CWE-22).", extensions: CODE,
-    test: (l) => /\b(fs\.(readFile|readFileSync|createReadStream|writeFile|writeFileSync|unlink|unlinkSync)|res\.(sendFile|download)|send_file|send_from_directory|(?<![.\w])open)\s*\(/.test(l) && USER_INPUT.test(l)
+    test: (l) => /\b(fs\.(readFile|readFileSync|createReadStream|writeFile|writeFileSync|unlink|unlinkSync)|res\.(sendFile|download)|send_file|send_from_directory|(?<![.\w])open)\s*\(/.test(l) && USER_INPUT.test(fileCallArgs(l))
       && !/\bfs\.writeFile(Sync)?\s*\(\s*(?!(req|request|params|query|body|input|args|form|ctx|event|payload|searchParams|user_input)\b)\w+\s*,/.test(l)
       // An in-memory file isn't a path: send_file(io.BytesIO(...), as_attachment=request...) (field-test review).
       && !/\b(send_file|sendFile|download)\s*\(\s*(io\.)?(BytesIO|StringIO)\s*\(|\b(send_file|sendFile)\s*\(\s*Buffer\./.test(l) ? true
       // Unpacking an archive writes wherever its entry names point (zip slip), unless Python's filter= is set.
-      : /\.extractall\((?!.*\bfilter\s*=)|\.extractAllTo\(/.test(l) ? "partial" : false }),
+      : false,
+    // Unpacking an archive writes wherever its entry names point (zip slip), unless Python's filter= is set. Reported
+    // where the file also takes an upload: an archive the program downloaded itself is its own input (0.3.22 review:
+    // 6 of 6 without an upload judged wrong).
+    fileTest: (lines) => (lines.some((l) => /\brequest\.files\b|\breq\.files?\b|\bUploadFile\b|\bmulter\(|\bFileStorage\b|\bupload/i.test(l))
+      ? lines.flatMap((l, i) => (/\.extractall\((?!.*\bfilter\s*=)|\.extractAllTo\(/.test(l) && !/^\s*(#|\/\/)/.test(l) ? [{ line: i + 1, status: "partial" as const }] : [])) : []) }),
   rule({ id: "redirect.open", title: "Redirect to a URL taken from the request", status: "gap", severity: "medium", controls: [A01],
     fix: "Redirect only to paths on your own site, or check the target against a list of allowed hosts.",
     note: "Attackers send people a link to your site that bounces them to a phishing page (open redirect, CWE-601).", extensions: CODE,
@@ -195,7 +213,7 @@ export const owaspRules: Rule[] = [
   rule({ id: "fs.world-writable", title: "File made readable and writable by everyone", status: "gap", severity: "medium", controls: [A01],
     fix: "Use the narrowest permissions that work, for example 0o600 for secrets and 0o644 or 0o755 for public files.",
     note: "Any user or process on the machine can change the file (incorrect permissions, CWE-732).", extensions: [...CODE, ".sh", ".bash", ""],
-    test: (l) => (/\bchmod(Sync)?\s*\([^)]*\b0o?777\b/.test(l) && !/&\s*0o?777\b/.test(l)) || (/(^|[\s;&|])chmod\s+(-\w+\s+)*(0?777|a\+rwx)\b/.test(l) && !/^\s*#/.test(l)),
+    test: (l) => (/\bchmod(Sync)?\s*\([^)]*\b0o?777\b/.test(l) && !/&\s*0o?777\b/.test(l)) || (/(^|[\s;&|])chmod\s+(-\w+\s+)*(0?777|a\+rwx)\b/.test(l) && !/^\s*#|\bgrep\b/.test(l)),
     // Loosening a read-only file so it can be deleted (the rmtree error-handler idiom) leaves nothing behind (0.3.14 review).
     unlessNear: /\brmtree\b|\bos\.(remove|unlink)\(|\bunlink(Sync)?\(/ }),
 
@@ -221,7 +239,8 @@ export const owaspRules: Rule[] = [
   rule({ id: "xml.external-entities", title: "XML parser may load external entities", status: "partial", severity: "high", controls: [A02],
     fix: "Use defusedxml in Python, or turn off entity resolution and DTD loading in your parser.",
     note: "A crafted XML file can read local files or call internal URLs (XML external entities, CWE-611).", extensions: CODE,
-    test: (l) => /resolve_entities\s*=\s*True|\bnoent\s*:\s*true|feature_external_ges\s*,\s*True/.test(l) }),
+    // Read with quoted text blanked: a message that names the setting is not a parser call (0.3.22 review).
+    test: (l) => /resolve_entities\s*=\s*True|\bnoent\s*:\s*true|feature_external_ges\s*,\s*True/.test(l.replace(/(["'])(?:\.|(?!\1).)*\1/g, '""')) }),
 
   // A03 Software Supply Chain Failures
   rule({ id: "deps.unpinned-version", title: "Dependency with no version limit", status: "gap", severity: "medium", controls: [A03],
@@ -245,7 +264,7 @@ export const owaspRules: Rule[] = [
     note: "Agents run these commands on their own, often at startup, with your user's permissions. A changed URL or script runs on every machine that opens the repo (CWE-829, CWE-494).",
     extensions: [".json"], pathMatch: AGENT_CONFIG,
     seenIn: [{ title: "CVE-2025-59536: commands in a cloned repo's Claude Code project settings ran when it was opened (Check Point Research)", url: "https://research.checkpoint.com/2026/rce-and-api-token-exfiltration-through-claude-code-project-files-cve-2025-59536/", expect: ["CVE-2025-59536", "hooks", "Claude Code"] }],
-    test: (l) => RUNS_REMOTE.test(l) }),
+    test: (l) => RUNS_REMOTE.test(l) && !/:\s*"(deny|ask)"\s*,?\s*$/.test(l) }),
   // Instruction files are now code an agent follows: skills, AGENTS.md, CLAUDE.md, Cursor and Copilot rules. A line that
   // tells the agent to drop earlier instructions, hide something from the user, send secrets out, or download and run a
   // script is acted on the next time any agent opens the repo (skill collections spread these widely).
@@ -348,14 +367,28 @@ export const owaspRules: Rule[] = [
     fix: "Build the query from the specific fields you expect, and convert them to the expected types, so operators like $ne or $gt can't be injected.",
     note: "A body such as {\"password\": {\"$ne\": null}} can match any record (NoSQL injection, CWE-943).", extensions: CODE,
     // Also a lookup that takes a secret field straight from the request: { password: req.body.password } accepts {"$ne": null}.
-    test: (l) => /\.(find|findOne|updateOne|updateMany|deleteOne|deleteMany|countDocuments)\(\s*req\.(body|query)\s*\)|\$where\b/.test(l)
+    test: (l) => /\.(find|findOne|updateOne|updateMany|deleteOne|deleteMany|countDocuments)\(\s*req\.(body|query)\s*\)/.test(l)
+      // Not the GraphQL variable of the same name: where: $where, or ($where: SomeInput) (0.3.22 review).
+      || /\$where\b/.test(l) && !/:\s*\$where\b|\$where\s*:\s*\[?[A-Z]/.test(l)
       || /\.(find|findOne|findOneAndUpdate|countDocuments)\(\s*\{[^}]*\b(password|passwd|token|otp|code|secret|apiKey|api_key)\s*:\s*req\.(body|query)\.\w+\s*[,}]/.test(l) }),
 
   // A06 Insecure Design
   rule({ id: "upload.unrestricted", title: "File upload with no type or size limit", status: "partial", severity: "medium", controls: [A06],
     fix: "Set limits.fileSize and a fileFilter that allows only the types you need, store uploads outside the web root, and give them new names.",
     note: "Unlimited uploads let people fill your disk or upload files that later run or are served as pages (CWE-434).", extensions: CODE,
-    test: (l) => /\bmulter\(\s*(\{[^}]*\})?\s*\)/.test(l) && !/fileFilter|limits/.test(l) }),
+    // The whole call is read, nested options included. A size limit with no type filter (or the other way round) is half
+    // the job, so it is reported as Partial (0.3.22 review: three agent-built apps had limits and no filter).
+    fileTest: (lines) => lines.flatMap((l, i): (number | { line: number; status: "partial" })[] => {
+      if (!/\bmulter\(/.test(l) || /^\s*(\/\/|\*)/.test(l)) return [];
+      let call = "", depth = 0;
+      for (let j = i; j < lines.length && j < i + 30; j++) {
+        const part = j === i ? l.slice(l.indexOf("multer(")) : lines[j]; call += part + " ";
+        for (const c of part) depth += c === "(" ? 1 : c === ")" ? -1 : 0;
+        if (depth <= 0) break;
+      }
+      const filter = /fileFilter/.test(call), limits = /limits/.test(call);
+      return filter && limits ? [] : !filter && !limits ? [i + 1] : [{ line: i + 1, status: "partial" as const }];
+    }) }),
   rule({ id: "mass-assignment", title: "Whole request body saved to a model", status: "partial", severity: "medium", controls: [A06, A08],
     fix: "Copy only the fields a user may change, for example with a schema (zod, pydantic) that lists them.",
     note: "Users can set fields you didn't expect, such as role or isAdmin (mass assignment, CWE-915).", extensions: CODE,

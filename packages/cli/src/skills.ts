@@ -10,6 +10,8 @@ import { listFiles, parseSkillRecord, SKILL_TREE, skillHash, SKILLS_RECORD } fro
 
 // The build copies the repository's skills folder next to dist, so the published package carries it.
 const SOURCE = fileURLToPath(new URL("../../skills/", import.meta.url));
+/** The rules skill's helper script, which the CLI runs for `lintsure rules check`. */
+export const RULES_HELPER = join(SOURCE, "lintsure-rules", "rules.mjs");
 // One line a person reads when choosing, in the order a new user needs them. The description inside each skill is
 // written for the agent.
 const ABOUT: Record<string, string> = {

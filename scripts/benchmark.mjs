@@ -18,7 +18,9 @@ for (const [id, c] of Object.entries(cases)) {
   const rule = rules.find((r) => r.id === id);
   if (!rule?.test && !rule?.fileTest) { console.error(`FAIL ${id}: no rule with this id`); failed = true; continue; }
   // File rules get the case as a small file (a newline separates its lines); a hit is any flagged line.
-  const check = rule.test ? (line) => rule.test(line) : (line) => { const r = rule.fileTest(line.split("\n"), line, {}); return r.length ? (typeof r[0] === "object" && r[0].status === "partial" ? "partial" : true) : false; };
+  // A rule can have both: a line test and a file test for the cases that need the lines around them.
+  const byFile = (line) => { const r = rule.fileTest(line.split("\n"), line, {}); return r.length ? (typeof r[0] === "object" && r[0].status === "partial" ? "partial" : true) : false; };
+  const check = (line) => (rule.test ? rule.test(line) : false) || (rule.fileTest ? byFile(line) : false);
   let tp = 0, fp = 0, fn = 0; const problems = [];
   for (const item of c.flag) {
     const line = typeof item === "string" ? item : item.line;

@@ -40,14 +40,14 @@ const SBOM = /(^|\/)(sbom|bom)[\w.-]*\.(json|xml|spdx)$|\.(cdx|spdx)(\.json|\.xm
 
 const WORKFLOWS = /(^|\/)\.github\/workflows\//;
 // Event fields anyone can set by opening an issue, pull request or comment, or naming a branch.
-const UNTRUSTED = /\$\{\{\s*github\.(head_ref|event\.(issue|pull_request|comment|review|review_comment|discussion|head_commit|commits|workflow_run)[\w.*[\]]*\.(title|body|message|label|ref|email|name|head_branch))\b/;
+const UNTRUSTED = /\$\{\{\s*github\.(head_ref|event\.(?!pull_request\.base\.)(issue|pull_request|comment|review|review_comment|discussion|head_commit|commits|workflow_run)[\w.*[\]]*\.(title|body|message|label|ref|email|name|head_branch))\b/;
 const BINARY = /\.(exe|dll|so|dylib|jar|class|pyc|o|a|bin|msi|apk)$/i;
 const UPDATER = /^\.github\/dependabot\.ya?ml$|(^|\/)(renovate\.json5?|\.renovaterc(\.json)?)$|^\.github\/renovate\.json5?$/;
 const FIXES = P2("2", "Vulnerabilities fixed without delay");
 
 // Security scanners people wire into CI. A scan whose failure is thrown away gates nothing.
 // A scanner's name inside a path (/opt/hostedtoolcache/CodeQL) is not a scan.
-const SCANNER = /(?<![\/.\w-])(trivy|semgrep|gitleaks|trufflehog|snyk|grype|checkov|tfsec|bandit|osv-scanner|pip-audit|codeql|dependency-check|zap-baseline|(npm|yarn|pnpm)\s+audit|safety\s+check)\b/i;
+const SCANNER = /(?<![\/.\w-])(trivy|semgrep|gitleaks|trufflehog|snyk|grype|checkov|tfsec|bandit|osv-scanner|pip-audit|codeql|dependency-check|zap-baseline|(npm|yarn|pnpm)\s+audit|cargo[\s-]+(audit|deny)|safety\s+check)\b/i;
 const CI_FILES = /(^|\/)(\.github\/workflows\/|\.gitlab-ci|\.circleci\/|azure-pipelines|bitbucket-pipelines|\.buildkite\/)/;
 /** CI lines where a security scan can't fail the build: `|| true`, a soft-fail flag, or continue-on-error on the scan's step. Pure. */
 export function scanCannotFail(lines: string[]): number[] {
@@ -69,6 +69,16 @@ export function scanCannotFail(lines: string[]): number[] {
 // Public indexes people add on purpose and that hold their own package names (GPU builds of PyTorch and friends).
 const KNOWN_INDEX = /download\.pytorch\.org|pypi\.org|pypi\.nvidia\.com|test\.pypi\.org/;
 /** A package source that can be swapped under you. Gap for plain HTTP or TLS checks off; Partial for a second index. Pure. */
+/** Lines inside a here-document that cat prints or writes to a file (usage text, release notes): true means skip. Pure. */
+export function printedText(lines: string[]): boolean[] {
+  let end: string | null = null;
+  return lines.map((l) => {
+    if (end !== null) { if (l.trim() === end) end = null; return true; }
+    const doc = /\bcat\b[^|\n]*<<-?\s*["']?(\w+)["']?/.exec(l);
+    if (doc) end = doc[1];
+    return false;
+  });
+}
 export function unsafeSource(l: string): boolean | "partial" {
   if (/^\s*(#|\/\/)/.test(l)) return false;
   if (/(^|\s)(--index-url|-i|--extra-index-url)[= ]\s*http:\/\/(?!localhost|127\.0\.0\.1)|^\s*(@[\w-]+:)?registry\s*=\s*http:\/\/(?!localhost|127\.0\.0\.1)|^\s*(extra-)?index-url\s*=\s*http:\/\/(?!localhost|127\.0\.0\.1)/.test(l)) return true;
@@ -106,6 +116,9 @@ export const craRules: Rule[] = [
     // in its URL is not a moving download (0.3.9 review: 8 of 10 sampled findings were these, or prose).
     test: (l) => /\b(curl|wget)\b[^|#\n]*\|\s*(sudo\s+)?(-\S+\s+)*(ba|z|da)?sh\b/.test(l.replace(/"(?:\\.|[^"\\])*"|'[^']*'/g, '""'))
       && !/\b(localhost|127\.0\.0\.1|0\.0\.0\.0)\b/.test(l) && !/https?:\/\/\S*\/v?\d+\.\d+(\.\d+)?\/\S*install/.test(l),
+    // Lines inside a here-document that cat prints or writes to a file are help text or notes, not commands
+    // (0.3.22 review: 4 of 4 such lines judged wrong).
+    skipLines: printedText,
     // The URL is a variable set to this machine a few lines up: BASE_URL=http://127.0.0.1:8765, then curl "$BASE_URL/get.sh" | bash.
     // shortcut: any such assignment within 8 lines counts, tie it to the variable the curl uses if that ever hides a real one.
     unlessNear: /^\s*(export\s+)?[A-Za-z_]\w*=["']?https?:\/\/(localhost|127\.0\.0\.1)\b/,

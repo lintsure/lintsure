@@ -9,6 +9,8 @@ import { craForExisting, craRules } from "./cra.js";
 import { standardsForExisting, standardsRules } from "./standards.js";
 import { apiForExisting, apiRules } from "./api.js";
 import { agenticForExisting } from "./agentic.js";
+import { RUST_AS_IS, rustRules, rustVariants } from "./rust.js";
+import { LIKE, NOT, extraRules } from "./extra.js";
 
 const CODE = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py"];
 // Beta: mapped by us from our own reading of the public texts.
@@ -212,6 +214,8 @@ export const rules: Rule[] = [
     ],
     fix: "Remove the override and trust a proper certificate. For self-signed certs in tests, scope it to the test only.",
     note: "With checks off, anyone on the network path can read or change the traffic.",
+    // A client that only talks to this machine has no network path for someone to sit on (0.3.22 review: 2 of 2 wrong).
+    unlessNear: /\b(127\.0\.0\.1|localhost|loopback)\b|\[::1\]/i,
     // Scripts and Dockerfiles switch the check off too: curl -k, curl --insecure, wget --no-check-certificate.
     extensions: [...CODE, ".env", ".sh", ".bash", "", ".java", ".kt", ".swift", ".go", ".dart"],
     test: (l) => (/\bcurl\b[^|;&\n]*\s(-[sSfLIvO#]*k[sSfLIvO#]*|--insecure)(\s|$)|\bwget\b[^|;&\n]*--no-check-certificate\b/.test(l) && !/^\s*#|localhost|127\.0\.0\.1/.test(l)) || NATIVE_TLS_OFF.test(l) || /rejectUnauthorized\s*:\s*false|NODE_TLS_REJECT_UNAUTHORIZED\s*[=:]\s*["']?0|\b(requests|httpx|session|client|Client|AsyncClient|urlopen)\b.*\bverify\s*=\s*False|InsecureSkipVerify\s*:\s*true|verify_mode\s*=\s*ssl\.CERT_NONE|cert_reqs\s*=\s*ssl\.CERT_NONE/.test(l), // naming CERT_NONE in a settings map isn't switching it on
@@ -237,6 +241,10 @@ export const rules: Rule[] = [
       // A statement's shape: SELECT ... FROM, INSERT INTO, UPDATE x SET, DELETE FROM. "Could not update user ${id} from ..." is a message.
       if (!/(?<![.\w])(SELECT\b(?!\s*\()[^"'`]*\bFROM\b|INSERT\s+INTO\b|UPDATE\s+[\w."`${}]+\s+SET\b|DELETE\s+FROM\b)/i.test(l)) return false;
       if (/\b(throw|Error|message|msg)\b/.test(l) && !/\.(query|execute|exec|raw|run|prepare|all|get)\s*\(/.test(l)) return false;
+      // The whole statement is one plain quoted string with nothing joined on: db.run("INSERT ... VALUES(?,?)", [\`a:\${b}\`]).
+      // Any \${} on the line is then a bound value, not SQL text (0.3.22 review).
+      const whole = /(?<![\w)\]]\s*\+\s*)(?<![fF])(["'])(?:(?!\1).)*\b(SELECT|INSERT|UPDATE|DELETE)\b(?:(?!\1).)*\1(?!\s*(\+|%|\.format|\.replace))/i.exec(l);
+      if (whole && !/\b(SELECT|INSERT\s+INTO|UPDATE|DELETE\s+FROM)\b/i.test(l.replace(whole[0], ""))) return false;
       // Every {…} in a Python f-string counts, not only the first: f"UPDATE {table} SET … WHERE {where}" (field test).
       const fParts = [...l.matchAll(/\bf(["'])((?:(?!\1).)*)\1/g)].flatMap((m) => [...m[2].matchAll(/\{([^}]*)\}/g)].map((x) => x[1]));
       const parts = [...[...l.matchAll(SQL_PARTS)].map((m) => m.slice(1).find(Boolean) ?? ""), ...fParts];
@@ -333,7 +341,9 @@ const AI_CALL = new RegExp([
   /\b(fetch|axios(\.\w+)?|requests\.\w+|httpx\.\w+|ky(\.\w+)?)\s*\(\s*[`"'][^`"']*(api\.openai\.com\/v1\/(chat|responses|completions|images|audio)|api\.anthropic\.com\/v1\/messages|generativelanguage\.googleapis\.com|openrouter\.ai\/api|api\.groq\.com|api\.mistral\.ai|api\.deepseek\.com)/.source,
 ].join("|"), "i");
 const NOT_AI = /\bfunctions\.invoke\s*\(/;
-export const isAiCall = (l: string) => AI_CALL.test(l) && !NOT_AI.test(l);
+// The provider's host is often read from a setting, so the path alone marks the call, as in `${base}/chat/completions`.
+const AI_PATH = /\b(fetch|axios(\.\w+)?|ky(\.\w+)?)\s*\(\s*[`"'][^`"']*\/(chat\/completions|v1\/messages|v1\/responses)\b/;
+export const isAiCall = (l: string) => (AI_CALL.test(l) || AI_PATH.test(l)) && !NOT_AI.test(l);
 /** The first AI call in a file with no log or save between 10 lines above and 30 below (one finding per file). Pure. */
 export const unloggedAiCalls = (lines: string[]) => {
   const i = lines.findIndex((l, i) => isAiCall(l) && !lines.slice(Math.max(0, i - 10), i + 31).some((x) => LOGGED.test(x)));
@@ -443,17 +453,29 @@ for (const r of rules) r.controls.push(...(standardsForExisting[r.id] ?? []));
 rules.push(...apiRules);
 for (const r of rules) r.controls.push(...(apiForExisting[r.id] ?? []), ...(agenticForExisting[r.id] ?? []));
 
+// Rust: the same rule ids, with a check written for Rust swapped in on .rs files and Cargo.toml.
+for (const r of rules) {
+  const v = rustVariants[r.id];
+  if (v) { r.variants = { ...r.variants, ...v }; r.extensions = [...new Set([...r.extensions, ...Object.keys(v).map((k) => (k === "Cargo.toml" ? ".toml" : k))])]; }
+  if (RUST_AS_IS.includes(r.id)) r.extensions = [...r.extensions, ".rs"];
+}
+rules.push(...rustRules);
+// Later additions: each takes the framework mappings of the older rule it sits beside.
+rules.push(...extraRules);
+for (const [id, like] of Object.entries(LIKE)) rules.find((r) => r.id === id)!.controls.push(...rules.find((r) => r.id === like)!.controls.filter((c) => !NOT[id]?.includes(c.framework)));
+
 // Measured on 270 findings reviewed one by one from 139 public repositories (0.3.9). These rules were real in fewer than
 // half of their sampled findings, so they are held back unless --all (show: all) is set, and the report says how many.
 // A rule moves back to high confidence when a fresh labelled sample shows it is real in most findings.
 const MEDIUM_CONFIDENCE = new Set(["xss.raw-html", "error.empty-catch", "sql.string-built", "code.eval", "cmd.shell-built",
   "ai.call-not-logged", "llm.no-output-limit", "pii.in-url", "html.script-no-sri", "ai.synthetic-media", "session.cookie-insecure",
   // One real or fewer in their labelled samples (5 to 6 findings each): small samples, so these are re-measured each release.
-  "jwt.unverified", "jwt.no-expiry", "mass-assignment", "transport.tls-verify-off", "crypto.weak-cipher", "crypto.weak-random-token",
+  "jwt.unverified", "jwt.no-expiry", "mass-assignment", "crypto.weak-cipher", "crypto.weak-random-token",
   "ci.script-injection", "log.injection", "log.secret", "auth.hardcoded-password", "mobile.cleartext-traffic", "config.debug-on",
   "mobile.token-in-plain-storage",
   // 0 of 7 real in the 0.3.9 review: the data was the app's own database, cache or worker pipe.
   "deserialize.unsafe"]);
+// transport.tls-verify-off is shown by default since 0.3.22: the switch is written out in the code, so there is nothing to guess.
 // cors.any-origin is shown by default since 2026-11-20: it only fires on an open or reflected origin plus credentials,
 // 7 times in 304 field-test repos, and that pairing lets any site read logged-in answers.
 for (const r of rules) if (MEDIUM_CONFIDENCE.has(r.id)) r.confidence = "medium";

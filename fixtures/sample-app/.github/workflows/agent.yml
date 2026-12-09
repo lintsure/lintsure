@@ -1,0 +1,18 @@
+# Planted: the agent fixes the issue and the same workflow merges what it wrote.
+on:
+  issues:
+    types: [labeled]
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: anthropics/claude-code-action@6d5a3e1c2b4f7a8091c2d3e4f5a6b7c8d9e0f1a2
+        with:
+          prompt: Fix the labeled issue and open a pull request.
+      - run: gh pr merge --squash --auto "$PR"
+        env:
+          GH_TOKEN: ${{ github.token }}

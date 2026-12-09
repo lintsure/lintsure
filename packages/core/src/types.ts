@@ -42,11 +42,16 @@ export interface Rule {
   /** Optional: a line hit is dropped when this appears within 8 lines above or 3 below
    *  (e.g. an exp claim set in the payload just before jwt.encode). */
   unlessNear?: RegExp;
+  /** Lines the line test leaves alone, worked out once per file: true at an index means skip that line. */
+  skipLines?: (lines: string[]) => boolean[];
   /** Optional: a hit is dropped when the nearest enclosing JSON key above it matches
    *  (e.g. "peerDependencies", where "*" is the normal range). */
   unlessInKey?: RegExp;
   /** Line rule: true when the line breaks the rule. Must be pure: same line, same answer. */
   test?(line: string): boolean | "partial";
+  /** Optional: a different check for one kind of file, keyed by file name ("Cargo.toml") or extension (".rs"). There it
+   *  replaces test and fileTest (and fileName, when given), so a language that reads differently keeps the same rule id. */
+  variants?: Record<string, Pick<Rule, "test" | "fileTest" | "fileName">>;
   /** File rule, for checks that need context (e.g. "an AI call with no logging in this file").
    *  Returns 1-based line numbers to flag. Must be pure. */
   fileTest?(lines: string[], shared?: string, files?: Record<string, string>): Array<number | { line: number; status: Status }>;
@@ -104,6 +109,10 @@ export interface Finding {
   /** JS/TS files: whether an entry point (route, API handler, middleware, server action, function) reaches this file
    *  through the project's imports, with the chain. "unknown" when an import Lintsure couldn't resolve might lead here. */
   reach?: { status: "entry" | "reachable" | "unreachable" | "unknown"; via?: string[] };
+  /** What kind of finding this is: a flaw someone could use, a protective step that is missing, or repo housekeeping. */
+  category?: "vulnerability" | "hardening" | "hygiene";
+  /** Where the request value on the flagged line was read, when Lintsure followed it there. A line number, never code. */
+  evidence?: { valueFromLine: number };
   /** Set when .lintsure/baseline.json exists: whether the finding is new since then. */
   change?: "new" | "unchanged";
   /** Set when a person accepted this finding in .lintsure/accepted.yaml. */
@@ -145,6 +154,8 @@ export interface Report {
   rulesOff?: string[];
   /** Set for --diff scans: the base the changes were compared with. Only findings on changed lines are listed. */
   diffBase?: string;
+  /** Set when most of the code is in a language that gets secret and settings checks only: its name. */
+  thinCoverage?: string;
   /** What this run did not look at, in plain words, so nobody reads silence as a pass. */
   notCovered?: string[];
   /** The dated record of this run: scope, what applies and why, check points, results by control, counts. */

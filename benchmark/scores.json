@@ -207,7 +207,7 @@
     "precision": 100,
     "recall": 100,
     "cases": 4,
-    "casesHash": "feb679c413c6"
+    "casesHash": "552cb902f6b1"
   },
   "mass-assignment": {
     "precision": 100,
@@ -442,5 +442,41 @@
     "recall": 100,
     "cases": 7,
     "casesHash": "6279a946fc9f"
+  },
+  "skill.fetches-remote-instructions": {
+    "precision": 100,
+    "recall": 100,
+    "cases": 7,
+    "casesHash": "6692c7dec3bc"
+  },
+  "skill.writes-agent-memory": {
+    "precision": 100,
+    "recall": 100,
+    "cases": 6,
+    "casesHash": "6b66c1af1853"
+  },
+  "skill.unrestricted-shell": {
+    "precision": 100,
+    "recall": 100,
+    "cases": 6,
+    "casesHash": "d19295b1b82b"
+  },
+  "llm.retrieved-text-in-system-prompt": {
+    "precision": 100,
+    "recall": 100,
+    "cases": 6,
+    "casesHash": "cf3f601f1a26"
+  },
+  "agent.approval-author-alone": {
+    "precision": 100,
+    "recall": 100,
+    "cases": 5,
+    "casesHash": "4e2231776c41"
+  },
+  "agent.approval-rule-files-open": {
+    "precision": 100,
+    "recall": 100,
+    "cases": 2,
+    "casesHash": "4ada1e08720c"
   }
 }

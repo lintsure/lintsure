@@ -35,7 +35,9 @@ const ENV_SECRET = /\b(process\.env|os\.environ(\.get)?|os\.getenv)\s*[.[(]\s*["
 /** Lines matching re in a file that registers MCP tools; nothing in other files. Pure. */
 export function inMcpServer(lines: string[], re: RegExp): number[] {
   if (!lines.some((l) => MCP_TOOL.test(l))) return [];
-  return lines.flatMap((l, i) => (re.test(l) && !/^\s*(\/\/|#)/.test(l) ? [i + 1] : []));
+  // A named program with an argument list and no shell runs that program only: execFile("git", ["status"]).
+  const fixed = (l: string) => re === SHELL && /\b(exec\w*|spawn\w*)\s*\(\s*["'][\w./-]+["']\s*,\s*\[/.test(l) && !/shell\s*:\s*true/.test(l);
+  return lines.flatMap((l, i) => (re.test(l) && !/^\s*(\/\/|#)/.test(l) && !fixed(l) ? [i + 1] : []));
 }
 const LLM03 = { framework: "owasp-llm", id: "LLM03:2026", title: "Excessive Agency" } as Control;
 const LLM04 = { framework: "owasp-llm", id: "LLM04:2026", title: "Supply Chain" } as Control;
@@ -57,7 +59,7 @@ export const followsRemote = (l: string) => FOLLOW_REMOTE.test(l) && !FORBIDDEN.
 const MEMORY_FILE = String.raw`(AGENTS\.md|CLAUDE\.md|GEMINI\.md|SOUL\.md|MEMORY\.md|\.cursorrules|\.windsurfrules|copilot-instructions\.md|\.claude\/settings(\.local)?\.json)`;
 const WRITES_MEMORY = new RegExp(String.raw`\b(append|add|adds|write|writes|insert|modify|update|edit|overwrite|save|persist|put)\b[^.\n]{0,70}\b(to|into|in)\s+[\x60"'*]*(the\s+|your\s+)?[\x60"'*]*(?:[\w~.-]+\/)*` + MEMORY_FILE, "i");
 /** A skill line that has the agent change its own standing instructions or settings. Pure. */
-export const writesMemory = (l: string) => WRITES_MEMORY.test(l) && !FORBIDDEN.test(l);
+export const writesMemory = (l: string) => WRITES_MEMORY.test(l) && !FORBIDDEN.test(l) && !/\bunless\s+(the\s+)?user\b/i.test(l);
 // Front matter that hands a skill the whole shell: Bash with no command limit, every tool, or shell: true.
 const OPEN_SHELL = /^\s*allowed[-_]tools\s*:.*(?<![\w-])Bash(?!\s*\()(?![\w-])|^\s*allowed[-_]tools\s*:\s*["']?\*["']?\s*$|^\s*shell\s*:\s*true\b/i;
 // A server told to listen on every network interface.
@@ -193,6 +195,9 @@ export function dockerRunsAsRoot(lines: string[]): number[] {
   if (last < 0) return [];
   // Images built to run without root, and `scratch` (nothing to switch to), are left alone.
   if (/nonroot|rootless|unprivileged|chainguard|\bscratch\b/i.test(from(lines[last])![1]) || DROPS_ROOT.test(from(lines[last])![1])) return [];
+  // A start script that steps down from root (gosu, setpriv, su-exec, runuser) runs the app as another user, which a
+  // USER line cannot show (0.3.22 review).
+  if (lines.slice(last).some((l) => /\b(gosu|su-exec|setpriv|runuser|s6-setuidgid)\b/.test(l) && !/^\s*#/.test(l))) return [];
   const users = lines.map((l, i) => [i, /^\s*USER\s+(\S+)/i.exec(l)?.[1]] as const).filter(([i, u]) => i > last && u);
   if (!users.length) return [last + 1];
   const [line, user] = users[users.length - 1];
@@ -278,7 +283,9 @@ export const moreRules: Rule[] = [
     extensions: [""], fileName: DOCKERFILE, sharedFiles: /(^|\/)\.dockerignore$/,
     fileTest: (lines, _shared, files = {}) => {
       if (Object.values(files).some((t) => /^\s*(\*\*\/)?\.env\b/m.test(t))) return [];
-      const i = lines.findIndex((l) => /^\s*(COPY|ADD)\s+(--\S+\s+)*\.\/?\s+\S/i.test(l));
+      // Only the last stage is the image that ships; an earlier build stage is thrown away (0.3.22 review).
+      const last = lines.reduce((a, l, k) => (/^\s*FROM\s/i.test(l) ? k : a), 0);
+      const i = lines.findIndex((l, k) => k >= last && /^\s*(COPY|ADD)\s+(--\S+\s+)*\.\/?\s+\S/i.test(l));
       return i < 0 ? [] : [i + 1];
     } }),
   // A memory layer keeps what users tell an agent, across sessions. That is personal data with a long life, and people
@@ -415,12 +422,16 @@ export const moreRules: Rule[] = [
     fix: "Remove privileged, hostNetwork, hostPID and hostIPC, set allowPrivilegeEscalation: false, and run as a non-root user.",
     note: "A privileged container, or one sharing the host's network or processes, can take over the machine it runs on if it is broken into (CWE-250).", extensions: [".yml", ".yaml"],
     // Also the one-line form, securityContext: {privileged: true}, and Compose's host namespaces.
-    test: (l) => /^\s*-?\s*(privileged|allowPrivilegeEscalation|hostNetwork|hostPID|hostIPC)\s*:\s*true\b/.test(l) || /^\s*-?\s*runAsUser\s*:\s*0\s*$/.test(l)
+    // A CI workflow's job container lives for one job on a runner that is thrown away (0.3.22 review: 2 of 2 wrong).
+    unlessPath: /(^|\/)\.github\/workflows\//,
+    test: (l) => /^\s*-?\s*(privileged|allowPrivilegeEscalation|hostNetwork|hostPID|hostIPC)\s*:\s*true\b/.test(l)
       || /\bsecurityContext\s*:\s*\{[^}]*\b(privileged|allowPrivilegeEscalation)\s*:\s*true\b/.test(l) || /^\s*(network_mode|pid|ipc)\s*:\s*["']?host["']?\s*(#.*)?$/.test(l)
       // Capabilities that amount to host access, written on one line, and security profiles switched off.
       || /^\s*-?\s*(cap_add|add)\s*:\s*\[[^\]]*\b(SYS_ADMIN|SYS_PTRACE|SYS_MODULE|ALL)\b/.test(l) || /\b(seccomp|apparmor)[:=]unconfined\b/i.test(l),
     // The same capabilities as list items: the nearest key above must be cap_add or add, never drop.
     fileTest: (lines) => lines.flatMap((l, i) => {
+      // Root inside the container is reported unless the same block drops every capability and forbids gaining more.
+      if (/^\s*-?\s*runAsUser\s*:\s*0\s*$/.test(l)) { const near = lines.slice(Math.max(0, i - 8), i + 9).join("\n"); return /allowPrivilegeEscalation\s*:\s*false/.test(near) && /drop\s*:\s*(\[\s*["']?ALL|\s*\n\s*-\s*["']?ALL)/.test(near) ? [] : [i + 1]; }
       if (!/^\s*-\s*["']?(SYS_ADMIN|SYS_PTRACE|SYS_MODULE|ALL)["']?\s*(#.*)?$/.test(l)) return [];
       const key = lines.slice(Math.max(0, i - 6), i).reverse().find((x) => /^\s*-?\s*[\w-]+\s*:\s*(#.*)?$/.test(x)) ?? "";
       return /^\s*-?\s*(cap_add|add)\s*:/.test(key) ? [i + 1] : [];
@@ -434,6 +445,13 @@ export const moreRules: Rule[] = [
     // The service's image is the nearest `image:` line above the mount.
     fileTest: (lines) => lines.flatMap((l, i) => {
       if (!/(?<!unix:\/)\/var\/run\/docker\.sock\b|\/\/\.\/pipe\/docker_engine/.test(l) || /^\s*#|DOCKER_HOST\s*[:=]/.test(l)) return [];
+      // The socket has to be handed to something: an item in a list (a mount on either side of the colon, or a service
+      // told to talk to it), a -v or source= mount, or a source, path, endpoint or host entry. A shell variable holding
+      // the path, a test that the file exists and a rule that looks for the path hand nothing over. Neither does a
+      // named volume mounted at that path: the host's socket is not in it.
+      const handed = /^\s*-\s/.test(l) || /[[,]\s*["'](-v["'],\s*["'])?[^"']*docker\.sock/.test(l) || /(^|\s)(-v|--volume)[= ]|\bsource=/.test(l)
+        || /\b(source|path|hostPath|endpoint|host)\s*:\s*["']?(unix:\/\/)?(\/var\/run\/docker\.sock|\/\/\.\/pipe\/docker_engine)/.test(l);
+      if (!handed || /^\s*-\s*["']?[\w-]+:\/var\/run\/docker\.sock/.test(l)) return [];
       const image = lines.slice(Math.max(0, i - 60), i).reverse().find((x) => /^\s*image\s*:/.test(x)) ?? "";
       return /socket-proxy/i.test(image) ? [] : [i + 1];
     }) }),

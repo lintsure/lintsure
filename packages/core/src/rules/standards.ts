@@ -52,7 +52,7 @@ export const standardsRules: Rule[] = [
     test: (l) => /\b(role\s*:\s*["']system["']|system(Prompt|_prompt|Message|_message|Instruction)?\s*[:=]|["']system["']\s*,)/.test(l)
       // Not user text in the instructions: `system: undefined` next to a prompt, and a helper that picks a fixed system
       // message from its arguments, getSystemMessage(input.locale) (0.3.14 review: 3 of 3 shown findings).
-      && !/\bsystem\s*:\s*(undefined|null)\b/.test(l) && USER_TEXT.test(l.replace(/\bget\w*System\w*\([^()]*\)/g, "fixed")) }),
+      && !/\bsystem\s*:\s*(undefined|null)\b/.test(l) && USER_TEXT.test((/role\s*:\s*["']system["'][^}]*\}/.exec(l)?.[0] ?? l).replace(/\bget\w*System\w*\([^()]*\)/g, "fixed")) }),
   // The same risk from the other side: a page, a document or a stored memory can carry instructions too, and text placed
   // in the system prompt is obeyed as the app's own (indirect prompt injection). Common in retrieval apps.
   rule({ id: "llm.retrieved-text-in-system-prompt", title: "Retrieved or stored text placed inside the AI's system instructions", status: "partial", severity: "medium", controls: [LLM01],
