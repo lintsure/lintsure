@@ -95,7 +95,7 @@ export async function missing(named: Named[], fetcher: typeof fetch = fetch): Pr
   for (const n of named) {
     const key = `${n.ecosystem}:${n.name}`;
     if (known.has(key)) continue;
-    const url = n.ecosystem === "npm" ? `https://registry.npmjs.org/${n.name.replace("/", "%2F")}` : `https://pypi.org/pypi/${encodeURIComponent(n.name)}/json`;
+    const url = n.ecosystem === "npm" ? `https://registry.npmjs.org/${encodeURIComponent(n.name).replace(/^%40/, "@")}` : `https://pypi.org/pypi/${encodeURIComponent(n.name)}/json`;
     const res = await fetcher(url, { method: "GET", headers: { accept: "application/json" }, signal: AbortSignal.timeout(15000) });
     if (res.status !== 404 && !res.ok) throw new Error(`${new URL(url).host} answered ${res.status}`);
     known.set(key, res.status !== 404);

@@ -201,7 +201,9 @@ const { fromPackageLock, fromRequirements, advisories, namedPackages, missing } 
   const asked = [], fake = async (url) => { asked.push(url); return { ok: !url.includes("made-up"), status: url.includes("made-up") ? 404 : 200 }; };
   const gone = await missing([{ name: "left-pad", ecosystem: "npm", file: "a", line: 1 }, { name: "made-up-linter", ecosystem: "PyPI", file: "a", line: 2 }, { name: "left-pad", ecosystem: "npm", file: "b", line: 9 }], fake);
   assert.deepEqual(gone.map((g) => g.name), ["made-up-linter"], "only the name the registry does not have");
-  assert.equal(asked.length, 2, "one request per distinct name"); assert.ok(asked.every((u) => !u.includes("SKILL")), "names only, no file names");
+  assert.equal(asked.length, 2, "one request per distinct name");
+  await missing([{ name: "@acme/kit", ecosystem: "npm", file: "a", line: 1 }], fake);
+  assert.equal(asked[2], "https://registry.npmjs.org/@acme%2Fkit", "a scoped name is encoded whole, with the @ kept"); assert.ok(asked.every((u) => !u.includes("SKILL")), "names only, no file names");
 }
 const lock = JSON.stringify({ packages: { "": { name: "app", version: "1.0.0" }, "node_modules/left-pad": { version: "1.3.0" }, "node_modules/a/node_modules/@scope/b": { version: "2.0.0" }, "node_modules/local": { link: true } } });
 assert.deepEqual(fromPackageLock(lock).map((p) => `${p.name}@${p.version}`), ["left-pad@1.3.0", "@scope/b@2.0.0"], "the project itself and linked workspaces are left out");
