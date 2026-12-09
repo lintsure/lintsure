@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:9f38bcc7-5681-4c80-9a1d-7bcd6a027188",
+  "serialNumber": "urn:uuid:f56753c6-402d-4b40-b637-efdc895418ab",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-09T23:50:42.550Z",
+    "timestamp": "2026-12-09T23:53:52.414Z",
     "lifecycles": [
       {
         "phase": "build"
@@ -3308,7 +3308,7 @@
       "version": "0.3.22",
       "scope": "required",
       "author": "Lintsure <hello@lintsure.com>",
-      "description": "Lintsure MCP server: lets Claude Code, Grok Build, Codex, Gemini CLI and other agents check their own code against your rules and 135 security and privacy rules before they say they are done. Runs locally. Not an audit or legal advice.",
+      "description": "Lintsure MCP server: lets Claude Code, Grok Build, Codex, Gemini CLI and other agents check their own code against your rules and 137 security and privacy rules before they say they are done. Runs locally. Not an audit or legal advice.",
       "purl": "pkg:npm/%40lintsure/mcp@0.3.22",
       "properties": [],
       "externalReferences": [
