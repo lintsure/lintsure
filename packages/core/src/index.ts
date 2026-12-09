@@ -28,7 +28,7 @@ export { loadPacks, registerPack, type Pack } from "./packs.js";
 export { checksFor } from "./plan.js";
 import { configPacks, loadPacks, packFrameworks, packsLoaded } from "./packs.js";
 import { buildGraph, declaredEntries, reachOf } from "./reach.js";
-export const RULES_VERSION = "0.3.21";
+export const RULES_VERSION = "0.3.22";
 
 /** Shown with every result, in every interface. Lintsure prepares; people decide. */
 export const DISCLAIMER =
@@ -277,7 +277,7 @@ export function importedNames(file: string, text: string, files: Set<string>, by
   const names = (list: string, sep: string) => list.split(",").map((x) => x.replace(/\s+/g, " ").trim().replace(/^type /, "")).filter(Boolean).map((x) => { const [name, local] = x.split(sep).map((y) => y.trim()); return { name, local: local ?? name }; });
   const out: { local: string; name: string; from: string }[] = [];
   if (/\.py$/.test(file)) {
-    for (const m of text.matchAll(/^[ \t]*from[ \t]+(\.+[\w.]*|[\w.]+)[ \t]+import[ \t]+(?:\(([^)]*)\)|([^#\n]+))/gm)) {
+    for (const m of text.matchAll(/^[ \t]*from[ \t]+([\w.]+)[ \t]+import[ \t]+(?:\(([^)]*)\)|([^#\n]+))/gm)) {
       const dots = /^\.*/.exec(m[1])![0], mod = m[1].slice(dots.length).split(".").filter(Boolean).join("/");
       const base = dots ? norm(`${dir}/${"../".repeat(dots.length - 1)}${mod}`) : mod;
       if (!base) continue;

@@ -2,7 +2,7 @@
 
 All notable changes to Lintsure. Also on the website: [lintsure.com/changelog](https://lintsure.com/changelog).
 
-## Unreleased
+## 0.3.22 · 2026-12-09 · Rust, 137 rules and three rounds of review on public projects
 
 ### Added
 - Lintsure now reads Rust: `.rs` files and `Cargo.toml`. The rules you know apply, read the Rust way: SQL built with `format!`, a shell started with `-c` and a built command, certificate checks switched off in reqwest, native-tls, openssl or rustls, an open origin with credentials in actix-cors, tower-http, warp or rocket_cors, a password hashed with MD5, SHA-1 or plain SHA-2, weak ciphers, a signing secret or an encryption key written in the code, a fixed nonce, a secret in a print or log macro, and a dependency with no version limit or taken from a git branch.

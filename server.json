@@ -9,12 +9,12 @@
     "source": "github",
     "subfolder": "packages/mcp"
   },
-  "version": "0.3.21",
+  "version": "0.3.22",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@lintsure/mcp",
-      "version": "0.3.21",
+      "version": "0.3.22",
       "transport": {
         "type": "stdio"
       }
