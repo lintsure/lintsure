@@ -44,7 +44,7 @@ gap      src/config.ts:2   Secret or private key committed to source
 gap      src/users.ts:5    Personal data written to logs
 ```
 
-The plugin adds guards that work while the agent edits: Drift Guard (your project's rules, made-up imports), Danger Guard (risky shell commands), Secret Guard and Loop Guard. One command installs it for Claude Code, Grok Build, Codex and Gemini CLI, and it shows what it will write first:
+The plugin adds guards that work while the agent edits: Drift Guard (your project's rules, made-up imports), Danger Guard (risky shell commands), Loop Guard and Threat Guard. One command installs it for Claude Code, Grok Build, Codex and Gemini CLI, and it shows what it will write first:
 
 ```bash
 npx lintsure plugin
