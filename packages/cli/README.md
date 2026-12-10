@@ -1,6 +1,6 @@
 # lintsure
 
-**Keep your AI coding agents on track and in context.** Lintsure checks the code Claude Code, Grok Build, Codex and other agents write, and holds them to your project's rules. It finds secrets in source, databases left open, unsafe agent settings, request data reaching a query or a shell, and more, and maps each finding to OWASP, GDPR and the EU AI Act. It runs on your machine and never uploads your code.
+**Keep your AI coding agents on track and in context.** Lintsure checks the code Claude Code, Grok Build, Codex and Gemini CLI write, and holds them to your project's rules. It finds secrets in source, databases left open, unsafe agent settings, request data reaching a query or a shell, and more, and maps each finding to OWASP, GDPR and the EU AI Act. It runs on your machine and never uploads your code.
 
 ```bash
 npx lintsure scan                                 # check the project in this folder

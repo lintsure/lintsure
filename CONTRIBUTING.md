@@ -12,7 +12,7 @@ npm run scan:sample # run the CLI on the sample app
 
 ## Adding a rule
 
-1. Add it to `packages/core/src/rules/index.ts` with every field: id, title, status (`gap` or `partial`, never `met`), severity, controls, fix, note, extensions, `test` or `fileTest`, `mappedBy`, `reviewedAt`.
+1. Add it to the file for its area in `packages/core/src/rules/` with every field: id, title, status (`gap` or `partial`, never `met`), severity, controls, fix, note, extensions, `test` or `fileTest`, `mappedBy`, `reviewedAt`.
 2. Plant one example in `fixtures/sample-app` and a near miss in `fixtures/clean-app`.
 3. Link it from at least one obligation in `packages/core/src/knowledge/`.
 4. Run `npm test`.

@@ -7,6 +7,10 @@ All notable changes to Lintsure. Also on the website: [lintsure.com/changelog](h
 ### Changed
 - `npx lintsure plugin` installs plugin 0.3.12. Version 0.3.22 still installs 0.3.11.
 - The assessment report's limits name Rust beside JavaScript, TypeScript and Python.
+- `lintsure status` asks for Node.js 22, as the packages do. It said 20.
+- The help text names every command that uses the network: `deps --yes`, `scan --send` and `plugin --yes`.
+- The MCP server's tool descriptions say nine frameworks, and the skills name all nine and every agent the guards run in.
+- The README has a table of tested and beta agents, a table of languages, and answers to common questions.
 
 ## 0.3.22 · 2026-12-09 · Rust, 137 rules and three rounds of review on public projects
 

@@ -12,4 +12,4 @@ Fixes go into the latest release (currently 0.3.x) and the `main` branch. Older 
 
 ## What Lintsure does with your code
 
-The engine reads files on your machine and makes no network calls; a test enforces this. See [Privacy and security](https://lintsure.com/docs/privacy-security) in the docs.
+A scan reads files on your machine and makes no network calls; a test enforces this for the engine. Three commands go online, and only when you run them: `deps --yes`, `scan --send` and `plugin --yes`. See [Privacy and security](https://lintsure.com/docs/privacy-security) in the docs.

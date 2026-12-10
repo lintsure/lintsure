@@ -1,5 +1,5 @@
 // lintsure deps: asks a public database which of the project's pinned packages have known vulnerabilities.
-// This is the one command that uses the network. It sends package names and versions, never code, to api.osv.dev,
+// One of the three commands that use the network (with scan --send and plugin --yes). It sends package names and versions, never code, to api.osv.dev,
 // and only after it has said so and been told to go ahead. A scan never does this.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";

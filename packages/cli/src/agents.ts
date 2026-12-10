@@ -133,7 +133,7 @@ export async function status(root: string): Promise<number> {
   let todo = 0;
   const line = (ok: boolean | null, what: string, next?: string) => (ok === false && todo++, console.log(`${ok === null ? "info" : ok ? "ok  " : "todo"}  ${what}${!ok && next ? `\n      ${next}` : ""}`));
   const major = Number(process.versions.node.split(".")[0]);
-  line(major >= 20, `Node.js ${process.versions.node}`, "Lintsure needs Node.js 20 or newer.");
+  line(major >= 22, `Node.js ${process.versions.node}`, "Lintsure needs Node.js 22 or newer.");
   line(true, `Lintsure rules ${RULES_VERSION}`);
   const config = await readConfig(root);
   const hasConfig = await exists(join(root, "lintsure.config.yaml"));

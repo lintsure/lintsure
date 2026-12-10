@@ -13,7 +13,7 @@ const server = new McpServer({ name: "lintsure", version: "0.3.22" }, { instruct
 const RO = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 // Checked in the handler, not a startup enum, so frameworks from a repo's rule packs are accepted too.
 const fw = z.array(z.string()).optional()
-  .describe("Frameworks to check, for example [\"gdpr\", \"owasp-top10\"]. Leave out to use lintsure.config.yaml in the repo, or all six if there is none.");
+  .describe("Frameworks to check, for example [\"gdpr\", \"owasp-top10\"]. Leave out to use lintsure.config.yaml in the repo, or all nine if there is none.");
 // Every answer ends with the same disclaimer, so no tool output can be read as a verdict.
 const reply = (...texts: string[]) => ({ content: [...texts, `---\n${DISCLAIMER}`].map((text) => ({ type: "text" as const, text })) });
 
@@ -95,7 +95,7 @@ server.tool("plan_checks",
   async ({ feature }) => reply(planAnswer(feature)));
 
 server.tool("explain_framework",
-  "Explain a compliance framework in plain words: what it is, who it applies to, key dates (marked as already applying or upcoming), what it asks for, which parts Lintsure can check in code and which need work outside code. Use when the user asks 'what is the EU AI Act?', 'does the Cyber Resilience Act apply to us?', 'when does it apply?' or 'what does SOC 2 need from our code?', often before a scan. Returns text; read-only.",
+  "Explain a compliance framework in plain words: what it is, who it applies to, key dates (marked as already applying or upcoming), what it asks for, which parts Lintsure can check in code and which need work outside code. Use when the user asks 'what is the EU AI Act?', 'does the Cyber Resilience Act apply to us?', 'when does it apply?' or 'what does GDPR need from our code?', often before a scan. Returns text; read-only.",
   { framework: z.string().describe("Which framework to explain: \"eu-ai-act\", \"gdpr\", \"owasp-top10\", \"cra\" (EU Cyber Resilience Act), \"owasp-llm\", \"owasp-ast\" (agent skills), \"owasp-api\", \"owasp-agentic\" (AI agents) or \"cwe-top25\". Rule packs installed with Lintsure add more.") }, RO,
   async ({ framework }) => {
     const text = explainFramework(framework);

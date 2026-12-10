@@ -176,7 +176,7 @@ lintsure fix [path] [F-001 ...]  Apply the change for findings whose rule knows 
                          and puts the file back if the finding is still there; --undo puts back
                          what the last fix changed)
 lintsure deps [path]     Look up the project's pinned packages for known vulnerabilities.
-                         The only command that uses the network: it says what it will send
+                         It uses the network, so it says what it will send
                          (package names and versions, never code) and sends it with --yes
 lintsure explain <id>     A rule or a framework in plain words, for example: lintsure explain pii.logged
 lintsure plan "<feature>" The checks a feature is likely to meet, before you write it
@@ -242,8 +242,9 @@ Accept a finding after review by adding it to .lintsure/accepted.yaml, with the
 fingerprint from lintsure-report.json, your reason, your name and the date.
 
 ${DISCLAIMER}
-Lintsure never sends your code anywhere. Only "lintsure deps --yes" and "scan --send"
-(a summary with no code, to your own workspace) use the network.`;
+Lintsure never sends your code anywhere. Only "lintsure deps --yes", "scan --send"
+(a summary with no code, to your own workspace) and "plugin --yes" (a download from
+GitHub) use the network.`;
 
 const VALUE_FLAGS = ["--framework", "--fail-on", "--project", "--diff"];
 const BOOL_FLAGS = ["--json", "--sarif", "--report", "--send", "--new-only", "--github", "--save-record", "--all", "--pick", "--staged", "--observe"];
