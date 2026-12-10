@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:09b4bee3-f042-4760-86cf-b65471a13a23",
+  "serialNumber": "urn:uuid:f56753c6-402d-4b40-b637-efdc895418ab",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-19T19:06:44.893Z",
+    "timestamp": "2026-12-09T23:53:52.414Z",
     "lifecycles": [
       {
         "phase": "build"
@@ -19,12 +19,12 @@
       }
     ],
     "component": {
-      "bom-ref": "lintsure-monorepo@0.3.11",
+      "bom-ref": "lintsure-monorepo@0.3.22",
       "type": "library",
       "name": "lintsure-monorepo",
-      "version": "0.3.11",
+      "version": "0.3.22",
       "scope": "required",
-      "purl": "pkg:npm/lintsure-monorepo@0.3.11",
+      "purl": "pkg:npm/lintsure-monorepo@0.3.22",
       "properties": [
         {
           "name": "cdx:npm:package:private",
@@ -544,19 +544,19 @@
       ]
     },
     {
-      "bom-ref": "cross-spawn@7.0.6",
+      "bom-ref": "cross-spawn@7.1.2",
       "type": "library",
       "name": "cross-spawn",
-      "version": "7.0.6",
+      "version": "7.1.2",
       "scope": "required",
       "author": "André Cruz <andre@moxy.studio>",
       "description": "Cross platform child_process#spawn and child_process#spawnSync",
-      "purl": "pkg:npm/cross-spawn@7.0.6",
+      "purl": "pkg:npm/cross-spawn@7.1.2",
       "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz"
+          "url": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.1.2.tgz"
         },
         {
           "type": "vcs",
@@ -570,7 +570,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "b95d903963f69d6ceccb668ca7c69189b862f5d9731791e0879487681f4e893184c834e2249cb1d2ecb9d505ddc966ed00736e6b85c9cd429c6b73b3294777bc"
+          "content": "f013cadabfac2960bcb038a74702f0ac532ada55d3041c33618101f4b882ce77ccbab3a2e053af41f96add738b186f873dd3125697be93fb3debe02d0c43a03e"
         }
       ],
       "licenses": [
@@ -3238,14 +3238,14 @@
       ]
     },
     {
-      "bom-ref": "lintsure@0.3.11",
+      "bom-ref": "lintsure@0.3.22",
       "type": "library",
       "name": "lintsure",
-      "version": "0.3.11",
+      "version": "0.3.22",
       "scope": "required",
       "author": "Lintsure <hello@lintsure.com>",
-      "description": "Readiness checks for the code your AI writes: EU AI Act, GDPR, OWASP, CWE Top 25, EU Cyber Resilience Act. Runs locally. Not an audit or legal advice.",
-      "purl": "pkg:npm/lintsure@0.3.11",
+      "description": "Keep your AI coding agents on track and in context: holds Claude Code, Grok Build, Codex and Gemini CLI to your project rules, and checks the code they write for secrets, open databases and unsafe patterns, mapped to OWASP, CWE, GDPR and the EU AI Act. Runs locally. Not an audit or legal advice.",
+      "purl": "pkg:npm/lintsure@0.3.22",
       "properties": [],
       "externalReferences": [
         {
@@ -3270,14 +3270,14 @@
       ]
     },
     {
-      "bom-ref": "@lintsure/core@0.3.11",
+      "bom-ref": "@lintsure/core@0.3.22",
       "type": "library",
       "name": "@lintsure/core",
-      "version": "0.3.11",
+      "version": "0.3.22",
       "scope": "required",
       "author": "Lintsure <hello@lintsure.com>",
-      "description": "Lintsure engine: rules, framework knowledge and reports for readiness checks of AI-written code. Not an audit or legal advice.",
-      "purl": "pkg:npm/%40lintsure/core@0.3.11",
+      "description": "Lintsure engine: the rules, framework knowledge and reports behind Lintsure's checks of AI-written code, mapped to OWASP, CWE, GDPR and the EU AI Act. Not an audit or legal advice.",
+      "purl": "pkg:npm/%40lintsure/core@0.3.22",
       "properties": [],
       "externalReferences": [
         {
@@ -3302,14 +3302,14 @@
       ]
     },
     {
-      "bom-ref": "@lintsure/mcp@0.3.11",
+      "bom-ref": "@lintsure/mcp@0.3.22",
       "type": "library",
       "name": "@lintsure/mcp",
-      "version": "0.3.11",
+      "version": "0.3.22",
       "scope": "required",
       "author": "Lintsure <hello@lintsure.com>",
-      "description": "Lintsure MCP server for Claude Code, Cursor, Codex and Windsurf. Readiness checks, not an audit or legal advice.",
-      "purl": "pkg:npm/%40lintsure/mcp@0.3.11",
+      "description": "Lintsure MCP server: lets Claude Code, Grok Build, Codex, Gemini CLI and other agents check their own code against your rules and 137 security and privacy rules before they say they are done. Runs locally. Not an audit or legal advice.",
+      "purl": "pkg:npm/%40lintsure/mcp@0.3.22",
       "properties": [],
       "externalReferences": [
         {
@@ -3336,11 +3336,11 @@
   ],
   "dependencies": [
     {
-      "ref": "lintsure-monorepo@0.3.11",
+      "ref": "lintsure-monorepo@0.3.22",
       "dependsOn": [
-        "@lintsure/core@0.3.11",
-        "lintsure@0.3.11",
-        "@lintsure/mcp@0.3.11"
+        "@lintsure/core@0.3.22",
+        "lintsure@0.3.22",
+        "@lintsure/mcp@0.3.22"
       ]
     },
     {
@@ -3357,7 +3357,7 @@
         "ajv-formats@3.0.1",
         "content-type@1.0.5",
         "cors@2.8.6",
-        "cross-spawn@7.0.6",
+        "cross-spawn@7.1.2",
         "eventsource@3.0.7",
         "eventsource-parser@3.1.1",
         "express@5.3.0",
@@ -3453,7 +3453,7 @@
       ]
     },
     {
-      "ref": "cross-spawn@7.0.6",
+      "ref": "cross-spawn@7.1.2",
       "dependsOn": [
         "path-key@3.1.1",
         "shebang-command@2.0.0",
@@ -3911,19 +3911,19 @@
       ]
     },
     {
-      "ref": "lintsure@0.3.11",
+      "ref": "lintsure@0.3.22",
       "dependsOn": [
-        "@lintsure/core@0.3.11"
+        "@lintsure/core@0.3.22"
       ]
     },
     {
-      "ref": "@lintsure/core@0.3.11",
+      "ref": "@lintsure/core@0.3.22",
       "dependsOn": []
     },
     {
-      "ref": "@lintsure/mcp@0.3.11",
+      "ref": "@lintsure/mcp@0.3.22",
       "dependsOn": [
-        "@lintsure/core@0.3.11",
+        "@lintsure/core@0.3.22",
         "@modelcontextprotocol/sdk@1.32.2",
         "zod@4.6.7"
       ]

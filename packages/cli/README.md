@@ -23,7 +23,7 @@ gap      src/users.ts:5    Personal data written to logs
 
 Every finding shows the file and line, a suggested fix, a plain note on why it matters, and the framework controls it may affect. It also says which files it couldn't read, so "nothing found" never means "checked everything".
 
-In Claude Code, the [plugin](https://github.com/lintsure/plugin) adds guards that work while the agent edits: Drift Guard, Danger Guard, Secret Guard and Loop Guard.
+The [plugin](https://github.com/lintsure/plugin) adds guards that work while the agent edits, in Claude Code, Grok Build, Codex and Gemini CLI: Drift Guard, Danger Guard, Loop Guard and Threat Guard.
 
 You set Lintsure up once and it stays on: `setup`, `skills`, `plugin` and `hook` each write files that stay, so there is nothing to turn on for a new session. Run `lintsure setup` again after an update, and `lintsure status` to see what is in place.
 
