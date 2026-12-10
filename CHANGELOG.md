@@ -5,6 +5,7 @@ All notable changes to Lintsure. Also on the website: [lintsure.com/changelog](h
 ## Unreleased
 
 ### Changed
+- `lintsure export --otlp-json` leaves out the correction and pass-count rows that newer plugin versions write to the activity log. It exported them as empty scan spans.
 - `npx lintsure plugin` installs plugin 0.3.12. Version 0.3.22 still installs 0.3.11.
 - The assessment report's limits name Rust beside JavaScript, TypeScript and Python, and say Rust is in beta.
 - `lintsure status` asks for Node.js 22, as the packages do. It said 20.

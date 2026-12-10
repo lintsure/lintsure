@@ -5,7 +5,7 @@
 // The log holds no code or command text, so the spans can't carry any either.
 import { createHash } from "node:crypto";
 
-export interface ActivityRow { at: string; type: "catch" | "decision" | "scan"; session?: string | null; kind?: string; rule?: string;
+export interface ActivityRow { at: string; type: "catch" | "decision" | "scan" | "correction" | "passes"; session?: string | null; kind?: string; rule?: string;
   file?: string; line?: number; outcome?: string; scope?: string; open?: number; gap?: number; partial?: number; policy?: string; rules?: string }
 
 const hex = (s: string, n: number) => createHash("sha256").update(s).digest("hex").slice(0, n);
@@ -31,7 +31,8 @@ export function toOtlp(rows: ActivityRow[], version: string) {
       if (r.type === "catch") spans.push({ ...base, name: `execute_tool lintsure.guard.${r.kind}`, attributes: attrs({ "gen_ai.operation.name": "execute_tool",
         "gen_ai.tool.name": `lintsure.guard.${r.kind}`, "gen_ai.conversation.id": session, "lintsure.rule.id": r.rule, "lintsure.decision": r.outcome, ...code }) });
       else if (r.type === "decision") spans.push({ ...base, name: "lintsure.decision", attributes: attrs({ "gen_ai.conversation.id": session, "lintsure.decision": r.scope, "lintsure.rule.id": r.rule, ...code }) });
-      else spans.push({ ...base, name: "lintsure.scan", attributes: attrs({ "gen_ai.conversation.id": session, "lintsure.policy.fingerprint": r.policy, "lintsure.rules.version": r.rules,
+      // The plugin also logs corrections and pass counts; they are not spans of their own.
+      else if (r.type === "scan") spans.push({ ...base, name: "lintsure.scan", attributes: attrs({ "gen_ai.conversation.id": session, "lintsure.policy.fingerprint": r.policy, "lintsure.rules.version": r.rules,
         "lintsure.findings.open": r.open, "lintsure.findings.gap": r.gap, "lintsure.findings.partial": r.partial }) });
     });
   }
