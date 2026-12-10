@@ -86,7 +86,7 @@ ${fws.map((f) => `<tr><td>${fwName(f)}</td><td>${r.findings.filter((x) => x.stat
 <li><b>Gap</b>: a rule found code that may break a control. <b>Partial</b>: a likely problem that depends on context only you can confirm. <b>Met</b>: the rule ran and found nothing in the files it read. <b>Outside code</b>: work that code cannot show.</li>
 <li>Rules reflect our reading of the publicly available text of each framework. They are in Beta: their mappings to framework controls are our own reading of the public texts, not independently reviewed.</li></ul>
 <h3>Known limits</h3>
-<ul><li>Rules can miss real problems and can flag code that is fine.</li><li>They do not follow data across files or functions.</li><li>They mainly cover JavaScript, TypeScript and Python, with a smaller set for Rust.</li><li>They cannot see infrastructure, cloud settings, or anything outside the folder that was scanned.</li></ul>`;
+<ul><li>Rules can miss real problems and can flag code that is fine.</li><li>They do not follow data across files or functions.</li><li>They mainly cover JavaScript, TypeScript and Python, with a smaller set for Rust, in beta.</li><li>They cannot see infrastructure, cloud settings, or anything outside the folder that was scanned.</li></ul>`;
 
   const findingsBody = sorted.length
     ? `<p>${sorted.length} possible issue${sorted.length === 1 ? "" : "s"}, most severe first. For each one, a reviewer records a decision.</p>${sorted.map((f, i) => findingCard(f, i + 1)).join("")}`

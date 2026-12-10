@@ -91,7 +91,7 @@ Pin a release with a tag such as `ghcr.io/lintsure/lintsure:0.3.22`. To build th
 
 Lintsure sits between your AI coding agent and your codebase. It does three things:
 
-1. **Checks the code your agent writes.** 137 rules look for problems that AI-written code often has: secrets committed to source, databases without row level security, personal data written to logs, AI output used without a human check, agent configs that run remote code, and more. JavaScript, TypeScript and Python get the full rule set. Rust gets a smaller one. Every other file gets the secret and config checks.
+1. **Checks the code your agent writes.** 137 rules look for problems that AI-written code often has: secrets committed to source, databases without row level security, personal data written to logs, AI output used without a human check, agent configs that run remote code, and more. JavaScript, TypeScript and Python get the full rule set. Rust gets a smaller one and is in beta. Every other file gets the secret and config checks.
 2. **Maps each finding to the standards you connect.** Nine frameworks are built in: OWASP Top 10, the OWASP Top 10 for Agentic Applications, the OWASP API Security Top 10, OWASP LLM Top 10, the OWASP Agentic Skills Top 10, CWE Top 25, GDPR, the EU AI Act and the EU Cyber Resilience Act. You pick which ones apply in `lintsure.config.yaml`.
 3. **Keeps your agent on your rules.** The MCP server lets the agent ask which checks apply before it writes code (`plan_checks`) and scan its own work before it says it's done. The [Claude Code plugin](https://github.com/lintsure/plugin) adds Drift Guard, which holds the agent to the rules you write in `.lintsure/rules.yml`.
 
@@ -122,7 +122,7 @@ Tested means we run that setup ourselves. Beta means the setup is written down a
 |---|---|
 | JavaScript and TypeScript | The full set, including a few rules written for them alone |
 | Python | The full set, including a few rules written for it alone |
-| Rust | A smaller set: six rules of its own, such as unsafe code with no safety note, a panic in a handler and a lock held across an await, plus shared rules such as SQL built from strings, shell commands built from input, secrets, weak crypto and TLS checks switched off |
+| Rust (beta) | A smaller set: six rules of its own, such as unsafe code with no safety note, a panic in a handler and a lock held across an await, plus shared rules such as SQL built from strings, shell commands built from input, secrets, weak crypto and TLS checks switched off |
 | Everything else | Secrets and config files, such as Dockerfiles, CI workflows, agent settings and `.env` files |
 
 ## How it connects
