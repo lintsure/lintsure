@@ -23,7 +23,7 @@ const send = async (root, key, ...a) => { try { return { code: 0, out: (await ru
 
 const root = join(mkdtempSync(join(tmpdir(), "ls-send-")), "shop"), rows = [];
 mkdirSync(join(root, ".lintsure"), { recursive: true }); writeFileSync(join(root, "package.json"), "{}");
-for (let i = 0; i < 95; i++) rows.push({ at: new Date(Date.UTC(2026, 10, 1, 9, 0, i)).toISOString(), id: `id-${String(i).padStart(6, "0")}`, type: i % 10 === 9 ? "correction" : "catch", ...(i % 10 === 9 ? { catch: `id-${String(i - 1).padStart(6, "0")}` } : { kind: "made_up", file: `src/f${i}.ts`, line: i + 1, outcome: "caught" }), project: "shop" });
+for (let i = 0; i < 95; i++) rows.push({ at: new Date(Date.UTC(2026, 10, 1, 9, 0, i)).toISOString(), id: `id-${String(i).padStart(6, "0")}`, type: i % 10 === 9 ? "correction" : "catch", ...(i % 10 === 9 ? { catch: `id-${String(i - 1).padStart(6, "0")}` } : { kind: "made_up", file: `src/f${i}.ts`, line: i + 1, outcome: "caught" }), project: "shop", note: "stays-home" });
 rows.push({ at: "2026-11-01T10:00:00.000Z", id: "scan-0001", type: "scan", open: 1 }, { at: "2026-11-01T10:00:01.000Z", id: "dec-00001", type: "decision", scope: "one-off" });
 writeFileSync(join(root, ".lintsure", "activity.jsonl"), rows.map((r) => JSON.stringify(r)).join("\n") + "\nnot json\n");
 
@@ -43,6 +43,7 @@ assert.deepEqual(Object.keys(reg[0].body).sort(), ["branch", "engine", "language
 assert.deepEqual([reg[0].body.name, reg[0].body.languages], ["shop", ["javascript"]]);
 assert.deepEqual(hist.map((c) => c.body.rows.length), [40, 40, 40, 15], "the refused part goes again");
 assert.deepEqual([...hist.slice(0, 1), ...hist.slice(2)].flatMap((c) => c.body.rows).map((x) => x.id), Array.from({ length: 95 }, (_, i) => `id-${String(i).padStart(6, "0")}`), "file order; scan and decision rows left out");
+assert.ok(!JSON.stringify(calls).includes("stays-home"), "a field outside the list is not sent");
 assert.ok(!JSON.stringify(calls).includes(root.replace(/\\/g, "/").split("/").slice(0, -1).join("/")), "no folder path beyond the project's own name");
 
 // What was sent goes through the dashboard's own import code: field names are the only contract between the repos.
