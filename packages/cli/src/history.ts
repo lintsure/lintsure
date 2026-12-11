@@ -11,7 +11,7 @@ import { RULES_VERSION } from "@lintsure/core";
 type Row = { at: string; type: string; [k: string]: unknown };
 const SENT = ["catch", "correction", "passes"];
 // The only fields of a log row that are sent. Anything else a row holds stays on the machine.
-const FIELDS = ["at", "id", "type", "kind", "rule", "file", "line", "outcome", "catch", "count", "session"];
+const FIELDS = ["at", "id", "type", "kind", "rule", "file", "line", "outcome", "catch", "count"];
 const git = (cwd: string, args: string[]) => { try { return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; } };
 
 /** What would be sent, read from the project. Rows come oldest first (the rolled-over file, then the current one),
@@ -41,7 +41,7 @@ export function describePlan(p: ReturnType<typeof historyPlan>): string[] {
     `Engine         ${f.engine}`,
     `Local log      ${p.rows.length ? `${n("catch")} catches, ${n("correction")} corrections, ${n("passes")} pass counts${p.rows.length ? `, from ${p.rows[0].at.slice(0, 10)}` : ""}` : "nothing to send yet"}`,
     "",
-    "For each log entry: the kind of catch, the rule, the file path, the line number, what happened, when, and a short id for the agent session.",
+    "For each log entry: the kind of catch, the rule, the file path, the line number, what happened and when.",
     "Not sent: your code, the reason text, prompts, or anything else in the project.",
   ];
 }
