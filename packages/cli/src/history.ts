@@ -17,7 +17,7 @@ const git = (cwd: string, args: string[]) => { try { return execFileSync("git", 
 
 /** What would be sent, read from the project. Rows come oldest first (the rolled-over file, then the current one),
  *  in the order they were written, because a correction has to arrive after its catch. Sends nothing. */
-export function historyPlan(root: string) {
+export function historyPlan(root: string, keepOutside = false) {
   const has = (f: string) => existsSync(join(root, f)), branch = git(root, ["rev-parse", "--abbrev-ref", "HEAD"]);
   const facts = {
     name: basename(root), repo: git(root, ["remote", "get-url", "origin"]).replace(/\.git$/, "").replace(/^.*[:/]([^/:]+\/[^/]+)$/, "$1"), branch: branch === "HEAD" ? "" : branch, engine: RULES_VERSION,
@@ -33,17 +33,19 @@ export function historyPlan(root: string) {
     const n = (seen.get(h) ?? 0) + 1; seen.set(h, n);
     return n === 1 ? h : `${h}-${n}`;
   };
-  // A path outside the project says nothing about the project and can name the user's home folder: it stays home.
+  // A path outside the project says nothing about the project and can name the user's home folder: it stays home
+  // unless the user asks for it with --outside-paths.
   const place = (x: Row) => {
     if (typeof x.file !== "string") return;
     const rel = relative(top, resolve(top, x.file)).replace(/\\/g, "/");
-    if (rel.startsWith("..") || isAbsolute(rel)) { outside++; delete x.file; delete x.line; } else x.file = rel;
+    if (!(rel.startsWith("..") || isAbsolute(rel))) x.file = rel;
+    else { outside++; if (keepOutside) x.file = resolve(top, x.file).replace(/\\/g, "/"); else { delete x.file; delete x.line; } }
   };
   for (const f of ["activity.jsonl.1", "activity.jsonl"]) {
     let text = ""; try { text = readFileSync(join(root, ".lintsure", f), "utf8"); } catch { continue; }
     for (const l of text.split(/\r?\n/)) { try { const r = JSON.parse(l); if (!r?.at || !SENT.includes(r.type)) continue; const x = Object.fromEntries(FIELDS.filter((k) => r[k] !== undefined).map((k) => [k, r[k]])) as Row; if (typeof x.id !== "string") x.id = oldId(x); place(x); rows.push(x); } catch { /* a broken line */ } }
   }
-  return { facts, rows, outside };
+  return { facts, rows, outside, keepOutside };
 }
 
 /** The lines `lintsure send` prints before anything goes. Pure. */
@@ -56,7 +58,7 @@ export function describePlan(p: ReturnType<typeof historyPlan>): string[] {
     `Languages      ${f.languages.join(", ") || "none found"}`,
     `Engine         ${f.engine}`,
     `Local log      ${p.rows.length ? `${n("catch")} catches, ${n("correction")} corrections, ${n("passes")} pass counts${p.rows.length ? `, from ${p.rows[0].at.slice(0, 10)}` : ""}` : "nothing to send yet"}`,
-    ...(p.outside ? [`Outside paths  ${p.outside} ${p.outside === 1 ? "entry names a file" : "entries name files"} outside the project. ${p.outside === 1 ? "Its path is" : "Their paths are"} not sent.`] : []),
+    ...(p.outside ? [`Outside paths  ${p.outside} ${p.outside === 1 ? "entry names a file" : "entries name files"} outside the project. ${p.keepOutside ? `${p.outside === 1 ? "Its full path is" : "Their full paths are"} sent, because of --outside-paths.` : `${p.outside === 1 ? "Its path is" : "Their paths are"} not sent. To send ${p.outside === 1 ? "it" : "them"} too, add --outside-paths.`}`] : []),
     "",
     "For each log entry: the kind of catch, the rule, the file path, the line number, what happened and when.",
     "Not sent: your code, the reason text, prompts, or anything else in the project.",

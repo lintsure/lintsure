@@ -34,7 +34,9 @@ writeFileSync(join(root, ".lintsure", "activity.jsonl"), rows.map((r) => JSON.st
 
 // The preview says what would go and sends nothing, with or without a key.
 let r = await send(root, "lsk_test_key");
-assert.match(r.out, /91 catches, 9 corrections, 0 pass counts/); assert.match(r.out, /1 entry names a file outside the project\. Its path is not sent/);
+assert.match(r.out, /91 catches, 9 corrections, 0 pass counts/); assert.match(r.out, /1 entry names a file outside the project\. Its path is not sent\. To send it too, add --outside-paths/);
+r = await send(root, "", "--outside-paths"); assert.match(r.out, /Its full path is sent, because of --outside-paths/); assert.match(r.out, /--outside-paths --yes/);
+r = await send(root, "", "--list", "--outside-paths"); assert.match(r.out, /elsewhere\/secret-name\.cjs:9/);
 r = await send(root, "", "--list"); assert.match(r.out, /src\/old\.ts:3/); assert.match(r.out, /src\/abs\.ts:4/); assert.ok(!r.out.includes("secret-name")); assert.match(r.out, /100 entries would be sent\. Nothing has been sent/);
 r = await send(root, "lsk_test_key"); assert.match(r.out, /Nothing has been sent/); assert.match(r.out, /Not sent: your code/);
 r = await send(root, ""); assert.match(r.out, /needs LINTSURE_API_KEY/);
@@ -72,6 +74,10 @@ if (existsSync(join(DASH, "worker", "history.ts"))) {
 }
 
 // An answer that is not the workspace saying ok: the command reports it did not finish.
+// Asked for, the outside path goes whole, and the entry keeps the id it had without it.
+calls.length = 0; r = await send(root, "lsk_test_key", "--yes", "--outside-paths"); assert.equal(r.code, 0, r.out);
+const kept = calls.find((c) => c.path === "/api/v1/history").body.rows[3];
+assert.match(kept.file, /elsewhere\/secret-name\.cjs$/); assert.deepEqual([kept.line, kept.id], [9, first[3].id]);
 page = true; calls.length = 0; r = await send(root, "lsk_test_key", "--yes");
 assert.equal(r.code, 1); assert.match(r.out, /Stopped after 0 of 100/);
 srv.close();

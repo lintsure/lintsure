@@ -8,7 +8,7 @@ All notable changes to Lintsure. Also on the website: [lintsure.com/changelog](h
 - `lintsure send --list` prints every log entry that would be sent, with its path.
 
 ### Changed
-- `lintsure send` leaves out the path and line of an entry whose file is outside the project. The preview says how many there are.
+- `lintsure send` leaves out the path and line of an entry whose file is outside the project. The preview says how many there are, and `--outside-paths` sends them when you want them in the workspace.
 - `lintsure send` stores every entry of a log written by an older plugin. Entries that were the same in every field were stored once.
 - The README and the help text name `send --yes` among the commands that use the network.
 

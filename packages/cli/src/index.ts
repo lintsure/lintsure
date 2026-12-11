@@ -195,7 +195,8 @@ lintsure status [path]   Check that this project is ready: Node, config, rules, 
 lintsure send [path]     Send this project's facts and its local log of catches and corrections to
                          your Lintsure workspace, so the dashboard shows its history. Only when
                          you run it (shows what would go first; --list prints every entry; --yes sends;
-                         needs LINTSURE_API_KEY; never code, and no path outside the project)
+                         needs LINTSURE_API_KEY; never code; the path of a file outside the
+                         project is left out unless you add --outside-paths)
 lintsure export --otlp-json [path]  Write .lintsure/activity.jsonl as an OpenTelemetry
                          traces file (lintsure.otlp.json) for your own observability tool
 
@@ -342,10 +343,10 @@ async function main(argv: string[]): Promise<number> {
   const [cmd, ...raw] = argv;
   // lintsure send: the one way the local log reaches a workspace. Shown first; --yes sends.
   if (cmd === "send") {
-    const root = resolve(raw.find((a) => !a.startsWith("--")) ?? "."), plan = historyPlan(root);
+    const root = resolve(raw.find((a) => !a.startsWith("--")) ?? "."), plan = historyPlan(root, raw.includes("--outside-paths"));
     if (raw.includes("--list")) { const l = listPlan(plan); console.log(l.length ? `${l.join("\n")}\n\n${l.length} entr${l.length === 1 ? "y" : "ies"} would be sent. Nothing has been sent.` : "The local log has nothing to send yet."); return 0; }
     if (!raw.includes("--yes")) {
-      console.log(`This would be sent to your Lintsure workspace:\n\n${describePlan(plan).join("\n")}\n\nNothing has been sent. To see every entry: lintsure send --list\nTo send it: lintsure send${root === resolve(".") ? "" : ` ${raw.find((a) => !a.startsWith("--"))}`} --yes${process.env.LINTSURE_API_KEY ? "" : "\nThat needs LINTSURE_API_KEY, a key from Settings, API keys in your workspace."}`);
+      console.log(`This would be sent to your Lintsure workspace:\n\n${describePlan(plan).join("\n")}\n\nNothing has been sent. To see every entry: lintsure send --list\nTo send it: lintsure send${root === resolve(".") ? "" : ` ${raw.find((a) => !a.startsWith("--"))}`}${raw.includes("--outside-paths") ? " --outside-paths" : ""} --yes${process.env.LINTSURE_API_KEY ? "" : "\nThat needs LINTSURE_API_KEY, a key from Settings, API keys in your workspace."}`);
       return 0;
     }
     return sendHistory(plan, (s) => console.log(s));
