@@ -176,7 +176,7 @@ Some agents commit and push for you without running git hooks. A check that must
 
 ## Built to inform, not to decide
 
-- **Never uploads your code.** A scan makes no network calls, and a test fails the build if the engine gains any. Three commands go online, and only when you run them: `deps --yes`, `scan --send` and `plugin --yes`.
+- **Never uploads your code.** A scan makes no network calls, and a test fails the build if the engine gains any. Four commands go online, and only when you run them: `deps --yes`, `scan --send`, `send --yes` and `plugin --yes`.
 - **Same input, same result.** The Checker is a fixed rule engine, not a language model.
 - **No fake green ticks.** Only the Checker can mark a control Met, and Met only means the rules found no problem in the files they read.
 - **Never decides for you.** Every report and every MCP result ends with the disclaimer and the next steps a person still needs to take. The MCP server tells coding agents not to call you compliant, certified or ready, not to make decisions, and to ask before changing anything. Tests check that Lintsure's own wording never claims a verdict.
@@ -226,7 +226,7 @@ Lintsure is a free, open-source tool that keeps AI coding agents to a project's 
 
 ### Does Lintsure send my code anywhere?
 
-No. A scan makes no network calls. Three commands go online, and only when you run them: `deps --yes` sends package names and versions, `scan --send` sends a summary with no code to your own workspace, and `plugin --yes` downloads the plugin from GitHub.
+No. A scan makes no network calls. Four commands go online, and only when you run them: `deps --yes` sends package names and versions, `scan --send` sends a summary with no code to your own workspace, `send --yes` sends the project's facts and its local log of catches, with no code, to your own workspace, and `plugin --yes` downloads the plugin from GitHub.
 
 ### How accurate is Lintsure?
 

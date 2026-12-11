@@ -231,7 +231,7 @@ every command:
   Exit codes          0 done. 1 --fail-on found something, or a step failed. 2 the command
                       or one of its options was wrong
   NO_COLOR=1          Turns colour off
-  LINTSURE_API_KEY, LINTSURE_URL   Read only by scan --send
+  LINTSURE_API_KEY, LINTSURE_URL   Read only by scan --send and send
 
 set up once:
   setup, skills, plugin and hook each write files that stay. You don't turn Lintsure on
@@ -248,7 +248,8 @@ fingerprint from lintsure-report.json, your reason, your name and the date.
 
 ${DISCLAIMER}
 Lintsure never sends your code anywhere. Only "lintsure deps --yes", "scan --send"
-(a summary with no code, to your own workspace) and "plugin --yes" (a download from
+(a summary with no code, to your own workspace), "send --yes" (the local log of
+catches with no code, to your own workspace) and "plugin --yes" (a download from
 GitHub) use the network.`;
 
 const VALUE_FLAGS = ["--framework", "--fail-on", "--project", "--diff"];

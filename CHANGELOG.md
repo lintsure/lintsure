@@ -2,6 +2,11 @@
 
 All notable changes to Lintsure. Also on the website: [lintsure.com/changelog](https://lintsure.com/changelog).
 
+## Unreleased
+
+### Changed
+- The README and the help text name `send --yes` among the commands that use the network.
+
 ## 0.3.23 · 2026-12-11 · Send a project's history to your workspace, only when you run it
 
 ### Added
