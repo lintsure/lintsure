@@ -11,6 +11,7 @@ import { createInterface } from "node:readline/promises";
 import { AGENTS, CONNECT_NOTE, MANUAL, callingAgent, detected, status, pick, plan, setup, undo, staleMcp } from "./agents.js";
 import { parseActivity, toOtlp } from "./otel.js";
 import { sendRun } from "./send.js";
+import { describePlan, historyPlan, sendHistory } from "./history.js";
 import { ALL_FRAMEWORKS, BASELINE_FILE, DISCLAIMER, QUESTIONS, RULES_VERSION, classify, classifyAnswer, explainFramework, explainRule, getKnowledge, planAnswer, rules, isHardening, isHygiene, isNonShipping, isOpen, nextSteps, readConfig, scan, toAssessmentHtml, toBaseline, toMarkdown, toSarif, type FrameworkId } from "@lintsure/core";
 
 import { choose, chooseMany, vis } from "./menu.js";
@@ -142,7 +143,7 @@ async function offer(rows: { text: string; run: string[] | (() => Promise<void>)
     return main(run);
   }
 }
-const COMMANDS = ["scan", "baseline", "init", "info", "setup", "skills", "plugin", "hook", "fix", "deps", "history", "status", "export", "explain", "classify", "plan"];
+const COMMANDS = ["scan", "baseline", "init", "info", "setup", "skills", "plugin", "hook", "fix", "deps", "history", "status", "export", "send", "explain", "classify", "plan"];
 /** The command someone most likely meant: the same word without dashes, or one within two typing slips. Pure. */
 function nearest(word: string): string | undefined {
   const slips = (a: string, b: string) => { let row = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -191,6 +192,10 @@ lintsure plugin [path]   Install the guards that run while your agent works: the
                          (shows the plan first; --agents claude,grok,codex,gemini;
                          --yes installs; --undo takes them out)
 lintsure status [path]   Check that this project is ready: Node, config, rules, agents
+lintsure send [path]     Send this project's facts and its local log of catches and corrections to
+                         your Lintsure workspace, so the dashboard shows its history. Only when
+                         you run it (shows what would go first; --yes sends; needs LINTSURE_API_KEY;
+                         never code)
 lintsure export --otlp-json [path]  Write .lintsure/activity.jsonl as an OpenTelemetry
                          traces file (lintsure.otlp.json) for your own observability tool
 
@@ -334,6 +339,15 @@ export function parseArgs(argv: string[]): { rest: string[] } | { error: string 
 
 async function main(argv: string[]): Promise<number> {
   const [cmd, ...raw] = argv;
+  // lintsure send: the one way the local log reaches a workspace. Shown first; --yes sends.
+  if (cmd === "send") {
+    const root = resolve(raw.find((a) => !a.startsWith("--")) ?? "."), plan = historyPlan(root);
+    if (!raw.includes("--yes")) {
+      console.log(`This would be sent to your Lintsure workspace:\n\n${describePlan(plan).join("\n")}\n\nNothing has been sent. To send it: lintsure send${root === resolve(".") ? "" : ` ${raw.find((a) => !a.startsWith("--"))}`} --yes${process.env.LINTSURE_API_KEY ? "" : "\nThat needs LINTSURE_API_KEY, a key from Settings, API keys in your workspace."}`);
+      return 0;
+    }
+    return sendHistory(plan, (s) => console.log(s));
+  }
   if (cmd === "export") {
     if (!raw.includes("--otlp-json")) { console.error("Choose a format: lintsure export --otlp-json [path]"); return 2; }
     const root = resolve(raw.find((a) => !a.startsWith("--")) ?? ".");
