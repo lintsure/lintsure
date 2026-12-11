@@ -25,24 +25,36 @@ const root = join(mkdtempSync(join(tmpdir(), "ls-send-")), "shop"), rows = [];
 mkdirSync(join(root, ".lintsure"), { recursive: true }); writeFileSync(join(root, "package.json"), "{}");
 for (let i = 0; i < 95; i++) rows.push({ at: new Date(Date.UTC(2026, 10, 1, 9, 0, i)).toISOString(), id: `id-${String(i).padStart(6, "0")}`, type: i % 10 === 9 ? "correction" : "catch", ...(i % 10 === 9 ? { catch: `id-${String(i - 1).padStart(6, "0")}` } : { kind: "made_up", file: `src/f${i}.ts`, line: i + 1, outcome: "caught" }), project: "shop", note: "stays-home" });
 rows.push({ at: "2026-11-01T10:00:00.000Z", id: "scan-0001", type: "scan", open: 1 }, { at: "2026-11-01T10:00:01.000Z", id: "dec-00001", type: "decision", scope: "one-off" });
+// An older plugin wrote no ids: three entries the same in every field, one with a path outside the project, one absolute path inside it.
+const old = { at: "2026-10-01T08:00:00.000Z", type: "catch", kind: "made_up", file: "src/old.ts", line: 3, outcome: "caught", session: "ae0e64ace5f63698" };
+const away = { at: "2026-10-01T08:01:00.000Z", type: "catch", kind: "made_up", file: join(root, "..", "..", "elsewhere", "secret-name.cjs").replace(/\\/g, "/"), line: 9, outcome: "caught" };
+const inside = { at: "2026-10-01T08:02:00.000Z", type: "catch", kind: "made_up", file: join(root, "src", "abs.ts"), line: 4, outcome: "caught" };
+writeFileSync(join(root, ".lintsure", "activity.jsonl.1"), [old, old, old, away, inside].map((r) => JSON.stringify(r)).join("\n") + "\n");
 writeFileSync(join(root, ".lintsure", "activity.jsonl"), rows.map((r) => JSON.stringify(r)).join("\n") + "\nnot json\n");
 
 // The preview says what would go and sends nothing, with or without a key.
 let r = await send(root, "lsk_test_key");
-assert.match(r.out, /86 catches, 9 corrections, 0 pass counts/); assert.match(r.out, /Nothing has been sent/); assert.match(r.out, /Not sent: your code/);
+assert.match(r.out, /91 catches, 9 corrections, 0 pass counts/); assert.match(r.out, /1 entry names a file outside the project\. Its path is not sent/);
+r = await send(root, "", "--list"); assert.match(r.out, /src\/old\.ts:3/); assert.match(r.out, /src\/abs\.ts:4/); assert.ok(!r.out.includes("secret-name")); assert.match(r.out, /100 entries would be sent\. Nothing has been sent/);
+r = await send(root, "lsk_test_key"); assert.match(r.out, /Nothing has been sent/); assert.match(r.out, /Not sent: your code/);
 r = await send(root, ""); assert.match(r.out, /needs LINTSURE_API_KEY/);
 assert.equal(calls.length, 0, "the preview must not send");
 // --yes with no key sends nothing and says so.
 r = await send(root, "", "--yes"); assert.equal(r.code, 2); assert.equal(calls.length, 0);
 // --yes with a key: one registration, then the log in file order, 40 at a time, through one "slow down".
 slow = 1; r = await send(root, "lsk_test_key", "--yes");
-assert.equal(r.code, 0, r.out); assert.match(r.out, /Sent 95 log entries \(95 new/);
+assert.equal(r.code, 0, r.out); assert.match(r.out, /Sent 100 log entries \(100 new/);
 const reg = calls.filter((c) => c.path === "/api/v1/project"), hist = calls.filter((c) => c.path === "/api/v1/history");
 assert.equal(reg.length, 1); assert.equal(reg[0].auth, "Bearer lsk_test_key");
 assert.deepEqual(Object.keys(reg[0].body).sort(), ["branch", "engine", "languages", "name", "repo"]);
 assert.deepEqual([reg[0].body.name, reg[0].body.languages], ["shop", ["javascript"]]);
-assert.deepEqual(hist.map((c) => c.body.rows.length), [40, 40, 40, 15], "the refused part goes again");
-assert.deepEqual([...hist.slice(0, 1), ...hist.slice(2)].flatMap((c) => c.body.rows).map((x) => x.id), Array.from({ length: 95 }, (_, i) => `id-${String(i).padStart(6, "0")}`), "file order; scan and decision rows left out");
+assert.deepEqual(hist.map((c) => c.body.rows.length), [40, 40, 40, 20], "the refused part goes again");
+const first = hist[0].body.rows.slice(0, 5);
+assert.equal(new Set(first.map((x) => x.id)).size, 5, "entries the same in every field each get their own id");
+assert.deepEqual([first[1].id, first[2].id], [`${first[0].id}-2`, `${first[0].id}-3`]);
+assert.deepEqual([first[3].file, first[3].line, first[4].file], [undefined, undefined, "src/abs.ts"]);
+assert.ok(!JSON.stringify(calls).includes("secret-name"), "a path outside the project is not sent");
+assert.deepEqual([...hist.slice(0, 1), ...hist.slice(2)].flatMap((c) => c.body.rows).map((x) => x.id).slice(5), Array.from({ length: 95 }, (_, i) => `id-${String(i).padStart(6, "0")}`), "file order; scan and decision rows left out");
 assert.ok(!JSON.stringify(calls).includes("stays-home"), "a field outside the list is not sent");
 assert.ok(!JSON.stringify(calls).includes(root.replace(/\\/g, "/").split("/").slice(0, -1).join("/")), "no folder path beyond the project's own name");
 
@@ -56,11 +68,11 @@ if (existsSync(join(DASH, "worker", "history.ts"))) {
   const db = { prepare: (q) => stmt(q), batch: async (l) => l.map((s) => s.run()) }, who = { ws: "w1", keyId: "k1", agent: "laptop" };
   for (const c of calls) { if (c.path === "/api/v1/project") assert.equal(await registerProject(db, who, c.body), null); else await importRows(db, who, c.body.project, c.body.rows, ["made_up"], { made_up: "used code that doesn't exist" }); }
   assert.deepEqual({ ...sql.prepare("SELECT name, languages, engine_version FROM repos").get() }, { name: "shop", languages: "javascript", engine_version: reg[0].body.engine });
-  assert.deepEqual(sql.prepare("SELECT outcome, COUNT(*) AS n FROM drift_events GROUP BY outcome ORDER BY outcome").all().map((x) => ({ ...x })), [{ outcome: "logged", n: 77 }, { outcome: "returned", n: 9 }]);
+  assert.deepEqual(sql.prepare("SELECT outcome, COUNT(*) AS n FROM drift_events GROUP BY outcome ORDER BY outcome").all().map((x) => ({ ...x })), [{ outcome: "logged", n: 82 }, { outcome: "returned", n: 9 }]);
 }
 
 // An answer that is not the workspace saying ok: the command reports it did not finish.
 page = true; calls.length = 0; r = await send(root, "lsk_test_key", "--yes");
-assert.equal(r.code, 1); assert.match(r.out, /Stopped after 0 of 95/);
+assert.equal(r.code, 1); assert.match(r.out, /Stopped after 0 of 100/);
 srv.close();
 console.log("send: ok");

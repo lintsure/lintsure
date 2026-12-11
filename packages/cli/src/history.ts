@@ -4,8 +4,9 @@
 // with --yes and LINTSURE_API_KEY. What goes: the folder name, git remote, branch, languages, this engine's version,
 // and each catch, correction and pass count in the log (kind, rule, file, line, outcome, time). Never code.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { RULES_VERSION } from "@lintsure/core";
 
 type Row = { at: string; type: string; [k: string]: unknown };
@@ -22,12 +23,27 @@ export function historyPlan(root: string) {
     name: basename(root), repo: git(root, ["remote", "get-url", "origin"]).replace(/\.git$/, "").replace(/^.*[:/]([^/:]+\/[^/]+)$/, "$1"), branch: branch === "HEAD" ? "" : branch, engine: RULES_VERSION,
     languages: [has("tsconfig.json") && "typescript", has("package.json") && "javascript", (has("pyproject.toml") || has("requirements.txt")) && "python", has("Cargo.toml") && "rust"].filter(Boolean) as string[],
   };
-  const rows: Row[] = [];
+  const rows: Row[] = [], seen = new Map<string, number>(), top = resolve(root);
+  let outside = 0;
+  // An entry from before the plugin gave each one an id gets the id the workspace would work out for it, from its
+  // content. Entries that are the same in every field then get a number after it, so each one is stored and a second
+  // send still adds nothing. Worked out before the path is taken off, so an entry sent earlier keeps its id.
+  const oldId = (x: Row) => {
+    const h = "h-" + createHash("sha256").update(JSON.stringify([x.at, x.type, x.kind, x.rule, x.file, x.line, x.outcome, undefined, x.count, x.catch])).digest("hex").slice(0, 32);
+    const n = (seen.get(h) ?? 0) + 1; seen.set(h, n);
+    return n === 1 ? h : `${h}-${n}`;
+  };
+  // A path outside the project says nothing about the project and can name the user's home folder: it stays home.
+  const place = (x: Row) => {
+    if (typeof x.file !== "string") return;
+    const rel = relative(top, resolve(top, x.file)).replace(/\\/g, "/");
+    if (rel.startsWith("..") || isAbsolute(rel)) { outside++; delete x.file; delete x.line; } else x.file = rel;
+  };
   for (const f of ["activity.jsonl.1", "activity.jsonl"]) {
     let text = ""; try { text = readFileSync(join(root, ".lintsure", f), "utf8"); } catch { continue; }
-    for (const l of text.split(/\r?\n/)) { try { const r = JSON.parse(l); if (r?.at && SENT.includes(r.type)) rows.push(Object.fromEntries(FIELDS.filter((k) => r[k] !== undefined).map((k) => [k, r[k]])) as Row); } catch { /* a broken line */ } }
+    for (const l of text.split(/\r?\n/)) { try { const r = JSON.parse(l); if (!r?.at || !SENT.includes(r.type)) continue; const x = Object.fromEntries(FIELDS.filter((k) => r[k] !== undefined).map((k) => [k, r[k]])) as Row; if (typeof x.id !== "string") x.id = oldId(x); place(x); rows.push(x); } catch { /* a broken line */ } }
   }
-  return { facts, rows };
+  return { facts, rows, outside };
 }
 
 /** The lines `lintsure send` prints before anything goes. Pure. */
@@ -40,10 +56,16 @@ export function describePlan(p: ReturnType<typeof historyPlan>): string[] {
     `Languages      ${f.languages.join(", ") || "none found"}`,
     `Engine         ${f.engine}`,
     `Local log      ${p.rows.length ? `${n("catch")} catches, ${n("correction")} corrections, ${n("passes")} pass counts${p.rows.length ? `, from ${p.rows[0].at.slice(0, 10)}` : ""}` : "nothing to send yet"}`,
+    ...(p.outside ? [`Outside paths  ${p.outside} ${p.outside === 1 ? "entry names a file" : "entries name files"} outside the project. ${p.outside === 1 ? "Its path is" : "Their paths are"} not sent.`] : []),
     "",
     "For each log entry: the kind of catch, the rule, the file path, the line number, what happened and when.",
     "Not sent: your code, the reason text, prompts, or anything else in the project.",
   ];
+}
+
+/** Every entry that would go, one per line, for `lintsure send --list`. Pure. */
+export function listPlan(p: ReturnType<typeof historyPlan>): string[] {
+  return p.rows.map((r) => [r.at, r.type, r.kind ?? "", r.rule ?? "", r.file ? `${r.file}${r.line ? `:${r.line}` : ""}` : "", r.outcome ?? "", r.count ?? ""].filter((v) => v !== "").join("  "));
 }
 
 /** Sends the plan. `say` gets one line per step. Returns the exit code; never throws. */

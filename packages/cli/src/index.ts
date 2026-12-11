@@ -11,7 +11,7 @@ import { createInterface } from "node:readline/promises";
 import { AGENTS, CONNECT_NOTE, MANUAL, callingAgent, detected, status, pick, plan, setup, undo, staleMcp } from "./agents.js";
 import { parseActivity, toOtlp } from "./otel.js";
 import { sendRun } from "./send.js";
-import { describePlan, historyPlan, sendHistory } from "./history.js";
+import { describePlan, historyPlan, listPlan, sendHistory } from "./history.js";
 import { ALL_FRAMEWORKS, BASELINE_FILE, DISCLAIMER, QUESTIONS, RULES_VERSION, classify, classifyAnswer, explainFramework, explainRule, getKnowledge, planAnswer, rules, isHardening, isHygiene, isNonShipping, isOpen, nextSteps, readConfig, scan, toAssessmentHtml, toBaseline, toMarkdown, toSarif, type FrameworkId } from "@lintsure/core";
 
 import { choose, chooseMany, vis } from "./menu.js";
@@ -194,8 +194,8 @@ lintsure plugin [path]   Install the guards that run while your agent works: the
 lintsure status [path]   Check that this project is ready: Node, config, rules, agents
 lintsure send [path]     Send this project's facts and its local log of catches and corrections to
                          your Lintsure workspace, so the dashboard shows its history. Only when
-                         you run it (shows what would go first; --yes sends; needs LINTSURE_API_KEY;
-                         never code)
+                         you run it (shows what would go first; --list prints every entry; --yes sends;
+                         needs LINTSURE_API_KEY; never code, and no path outside the project)
 lintsure export --otlp-json [path]  Write .lintsure/activity.jsonl as an OpenTelemetry
                          traces file (lintsure.otlp.json) for your own observability tool
 
@@ -343,8 +343,9 @@ async function main(argv: string[]): Promise<number> {
   // lintsure send: the one way the local log reaches a workspace. Shown first; --yes sends.
   if (cmd === "send") {
     const root = resolve(raw.find((a) => !a.startsWith("--")) ?? "."), plan = historyPlan(root);
+    if (raw.includes("--list")) { const l = listPlan(plan); console.log(l.length ? `${l.join("\n")}\n\n${l.length} entr${l.length === 1 ? "y" : "ies"} would be sent. Nothing has been sent.` : "The local log has nothing to send yet."); return 0; }
     if (!raw.includes("--yes")) {
-      console.log(`This would be sent to your Lintsure workspace:\n\n${describePlan(plan).join("\n")}\n\nNothing has been sent. To send it: lintsure send${root === resolve(".") ? "" : ` ${raw.find((a) => !a.startsWith("--"))}`} --yes${process.env.LINTSURE_API_KEY ? "" : "\nThat needs LINTSURE_API_KEY, a key from Settings, API keys in your workspace."}`);
+      console.log(`This would be sent to your Lintsure workspace:\n\n${describePlan(plan).join("\n")}\n\nNothing has been sent. To see every entry: lintsure send --list\nTo send it: lintsure send${root === resolve(".") ? "" : ` ${raw.find((a) => !a.startsWith("--"))}`} --yes${process.env.LINTSURE_API_KEY ? "" : "\nThat needs LINTSURE_API_KEY, a key from Settings, API keys in your workspace."}`);
       return 0;
     }
     return sendHistory(plan, (s) => console.log(s));
