@@ -1,6 +1,6 @@
 {
   "name": "@lintsure/mcp",
-  "version": "0.3.22",
+  "version": "0.3.23",
   "mcpName": "io.github.lintsure/lintsure",
   "description": "Lintsure MCP server: lets Claude Code, Grok Build, Codex and Gemini CLI check their own code against your rules and 137 security and privacy rules before they say they are done. Runs locally. Not an audit or legal advice.",
   "license": "Apache-2.0",
@@ -14,7 +14,7 @@
     "LICENSE"
   ],
   "dependencies": {
-    "@lintsure/core": "0.3.22",
+    "@lintsure/core": "0.3.23",
     "@modelcontextprotocol/sdk": "^1.12.0",
     "zod": "^4.6.7"
   },

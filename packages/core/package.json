@@ -1,6 +1,6 @@
 {
   "name": "@lintsure/core",
-  "version": "0.3.22",
+  "version": "0.3.23",
   "description": "Lintsure engine: the rules, framework knowledge and reports behind Lintsure's checks of AI-written code, mapped to OWASP, CWE, GDPR and the EU AI Act. Not an audit or legal advice.",
   "license": "Apache-2.0",
   "type": "module",

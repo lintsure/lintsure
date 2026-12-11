@@ -2,7 +2,7 @@
 
 All notable changes to Lintsure. Also on the website: [lintsure.com/changelog](https://lintsure.com/changelog).
 
-## Unreleased
+## 0.3.23 · 2026-12-11 · Send a project's history to your workspace, only when you run it
 
 ### Added
 - `lintsure send` sends a project's facts and its local log of catches and corrections to your Lintsure workspace, so the dashboard shows the project's history. It runs only when you run it, shows what would go first, and sends with `--yes` and an API key. Never code.
