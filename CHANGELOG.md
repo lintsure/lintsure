@@ -2,7 +2,7 @@
 
 All notable changes to Lintsure. Also on the website: [lintsure.com/changelog](https://lintsure.com/changelog).
 
-## Unreleased
+## 0.3.24 · 2026-12-11 · lintsure send keeps outside paths home, and lists every entry
 
 ### Added
 - `lintsure send --list` prints every log entry that would be sent, with its path.
