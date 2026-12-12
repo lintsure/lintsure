@@ -1,6 +1,7 @@
 // `lintsure scan --send`: send this run's summary to your Lintsure workspace, so CI and agents other than Claude Code
 // show up on the dashboard. Off unless you pass --send AND set LINTSURE_API_KEY. What is sent: the project name,
-// commit and branch, rule ids, titles, file paths and line numbers, severity, the fix text and counts. Never code.
+// commit, branch and pull request link, rule ids, titles, file paths and line numbers, severity, the fix text, each finding's
+// fingerprint and labels, the policy code and counts. Never code, never who confirmed or accepted a finding.
 import { execFileSync } from "node:child_process";
 import { basename } from "node:path";
 import { isOpen, RULES_VERSION, type Report } from "@lintsure/core";

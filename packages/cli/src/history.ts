@@ -61,14 +61,15 @@ export function describePlan(p: ReturnType<typeof historyPlan>): string[] {
     `Local log      ${p.rows.length ? `${n("catch")} catches, ${n("correction")} corrections, ${n("passes")} pass counts, ${n("decision")} decisions, ${n("scan")} scans${p.rows.length ? `, from ${p.rows[0].at.slice(0, 10)}` : ""}` : "nothing to send yet"}`,
     ...(p.outside ? [`Outside paths  ${p.outside} ${p.outside === 1 ? "entry names a file" : "entries name files"} outside the project. ${p.keepOutside ? `${p.outside === 1 ? "Its full path is" : "Their full paths are"} sent, because of --outside-paths.` : `${p.outside === 1 ? "Its path is" : "Their paths are"} not sent. To send ${p.outside === 1 ? "it" : "them"} too, add --outside-paths.`}`] : []),
     "",
-    "For each log entry: the kind of catch, the rule, the file path, the line number, what happened and when.",
+    "For each log entry: the kind of catch, the rule, the file path, the line number, what happened and when, and the agent.",
+    "For decisions, only the scope (standard, one-off or undo); for scans, only the counts and policy code.",
     "Not sent: your code, the reason text, prompts, or anything else in the project.",
   ];
 }
 
 /** Every entry that would go, one per line, for `lintsure send --list`. Pure. */
 export function listPlan(p: ReturnType<typeof historyPlan>): string[] {
-  return p.rows.map((r) => [r.at, r.type, r.kind ?? "", r.rule ?? "", r.file ? `${r.file}${r.line ? `:${r.line}` : ""}` : "", r.outcome ?? "", r.count ?? ""].filter((v) => v !== "").join("  "));
+  return p.rows.map((r) => [r.at, r.type, r.kind ?? "", r.rule ?? "", r.file ? `${r.file}${r.line ? `:${r.line}` : ""}` : "", r.outcome ?? "", r.scope ?? "", r.count ?? "", r.type === "scan" ? `open ${r.open ?? 0}` : ""].filter((v) => v !== "").join("  "));
 }
 
 /** Sends the plan. `say` gets one line per step. Returns the exit code; never throws. */
