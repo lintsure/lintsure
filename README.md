@@ -226,7 +226,7 @@ Lintsure is a free, open-source tool that keeps AI coding agents to a project's 
 
 ### Does Lintsure send my code anywhere?
 
-No. A scan makes no network calls. Four commands go online, and only when you run them: `deps --yes` sends package names and versions, `scan --send` sends a summary with no code to your own workspace, `send --yes` sends the project's facts and its local log of catches, with no code, to your own workspace, and `plugin --yes` downloads the plugin from GitHub.
+No. A scan makes no network calls. Four commands go online, and only when you run them: `deps --yes` sends package names and versions, `scan --send` sends a summary with no code to your own workspace, `send --yes` sends the project's facts and its local log of catches, corrections, decisions and scans, with no code, to your own workspace, and `plugin --yes` downloads the plugin from GitHub.
 
 ### How accurate is Lintsure?
 

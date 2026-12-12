@@ -192,7 +192,7 @@ lintsure plugin [path]   Install the guards that run while your agent works: the
                          (shows the plan first; --agents claude,grok,codex,gemini;
                          --yes installs; --undo takes them out)
 lintsure status [path]   Check that this project is ready: Node, config, rules, agents
-lintsure send [path]     Send this project's facts and its local log of catches and corrections to
+lintsure send [path]     Send this project's facts and its local log (catches, corrections, decisions, scans) to
                          your Lintsure workspace, so the dashboard shows its history. Only when
                          you run it (shows what would go first; --list prints every entry; --yes sends;
                          needs LINTSURE_API_KEY; never code; the path of a file outside the
@@ -212,7 +212,7 @@ scan options:
                       to review, print or save as PDF
   --send              Send this run's summary to your Lintsure workspace, so it shows on the
                       dashboard. Needs LINTSURE_API_KEY. Sends rule ids, file paths, lines,
-                      severity and counts, never code
+                      severity, fingerprints, PR link and counts, never code
   --project <name>    Project name on the assessment cover and in the workspace
                       (default: folder name)
   --fail-on <status>  Exit 1 if any open finding is "gap" or "partial" (for CI). Held-back
@@ -250,7 +250,7 @@ fingerprint from lintsure-report.json, your reason, your name and the date.
 ${DISCLAIMER}
 Lintsure never sends your code anywhere. Only "lintsure deps --yes", "scan --send"
 (a summary with no code, to your own workspace), "send --yes" (the local log of
-catches with no code, to your own workspace) and "plugin --yes" (a download from
+catches, decisions and scans with no code, to your own workspace) and "plugin --yes" (a download from
 GitHub) use the network.`;
 
 const VALUE_FLAGS = ["--framework", "--fail-on", "--project", "--diff"];
