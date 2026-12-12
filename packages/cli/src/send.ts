@@ -14,7 +14,12 @@ export function runPayload(report: Report, o: { project: string; source: "ci" | 
     ...(o.pr ? { pr: o.pr } : {}),
     checks: [...new Set([...report.met.map((m) => m.ruleId), ...report.findings.map((f) => f.ruleId)])],
     filesChecked: report.filesChecked, held: report.held ?? 0,
-    findings: open.map((f) => ({ ruleId: f.ruleId, title: f.title, severity: f.severity, status: f.status, file: f.file, line: f.line, fix: f.fix, why: f.proposal?.why?.slice(0, 300), controls: f.controls })),
+    findings: open.map((f) => ({ ruleId: f.ruleId, title: f.title, severity: f.severity, status: f.status, file: f.file, line: f.line, fix: f.fix, why: f.proposal?.why?.slice(0, 300), controls: f.controls,
+      // What the dashboard needs to tell a new finding from a known one and how far it reaches. Ids and labels, no code or names.
+      fingerprint: f.fingerprint, ...(f.change ? { change: f.change } : {}), ...(f.reach ? { reach: f.reach.status } : {}), ...(f.category ? { category: f.category } : {}), ...(f.confirmed ? { confirmed: true } : {}) })),
+    ...(report.policy ? { policy: report.policy.fingerprint } : {}),
+    ...(report.baseline ? { baseline: { newCount: report.baseline.newCount, unchanged: report.baseline.unchangedCount, fixed: report.baseline.fixed.length } } : {}),
+    accepted: report.findings.filter((f) => f.accepted && !f.accepted.expired).length, met: report.met.length,
     scope: {
       notCovered: report.notCovered ?? [], rulesOff: report.rulesOff ?? [],
       skipped: report.filesSkipped ? [{ why: "over 1 MB, binary or unreadable", n: report.filesSkipped }] : [],
