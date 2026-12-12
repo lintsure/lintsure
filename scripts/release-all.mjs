@@ -24,7 +24,7 @@ const PINS = [
   ["plugin", existsSync(join(root, "plugin", "plugins/lintsure/hooks/lib.mjs")) && /ENGINE = "lintsure@/.test(readFileSync(join(root, "plugin", "plugins/lintsure/hooks/lib.mjs"), "utf8")) ? "plugins/lintsure/hooks/lib.mjs" : "plugins/lintsure/hooks/end-of-task.mjs", new RegExp(`(ENGINE = "lintsure@)${V}`, "g"), `$1${engine}`],
   ["checks", ".github/workflows/free-check.yml", new RegExp(`(@lintsure/core@)${V}`, "g"), `$1${engine}`],
   // The default ref appears more than once (the ref input, the update-notice step): change every copy of the ref input's default.
-  ["action", "action.yml", () => { const old = /^\s*ref:.*default: "(v\d+\.\d+\.\d+)"/m.exec(readFileSync(join(root, "action", "action.yml"), "utf8"))?.[1]; return old ? new RegExp(`(?<![\\w.])${old.replace(/\./g, "\\.")}(?![\\w.])`, "g") : /(?!)/g; }, `v${engine}`],
+  ["action", "action.yml", () => { const old = /^\s*ref:.*default: "(v\d+\.\d+\.\d+)"/m.exec(readFileSync(join(root, "action", "action.yml"), "utf8"))?.[1]; return old ? new RegExp(`(?<![\\w.])${old.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w.])`, "g") : /(?!)/g; }, `v${engine}`],
   ["dashboard", "worker/versions.ts", new RegExp(`^(export const LATEST = \\{ engine: ")${V}(", plugin: ")${V}`, "g"), `$1${engine}$2${plugin}`],
 ];
 
