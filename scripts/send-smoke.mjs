@@ -12,7 +12,7 @@ const CLI = fileURLToPath(new URL("../packages/cli/dist/src/index.js", import.me
 
 const calls = []; let slow = 0, page = false;
 const srv = createServer((req, res) => { let raw = ""; req.on("data", (c) => (raw += c)); req.on("end", () => {
-  calls.push({ path: req.url, body: JSON.parse(raw || "{}"), auth: req.headers.authorization });
+  calls.push({ path: req.url, body: JSON.parse(raw || "{}"), auth: req.headers.authorization, client: req.headers["x-lintsure-client"] });
   if (page) { res.writeHead(200, { "content-type": "text/html" }); return res.end("<html>hello</html>"); }
   if (req.url === "/api/v1/history" && slow-- > 0) { res.writeHead(429, { "content-type": "application/json" }); return res.end('{"error":"slow_down"}'); }
   res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(req.url === "/api/v1/history" ? { ok: true, added: JSON.parse(raw).rows.length, max: 40 } : { ok: true, historyRows: 40 }));
@@ -96,5 +96,18 @@ assert.equal(r.code, 0, r.out); assert.equal(calls[0].auth, "Bearer lsk_test_key
 r = await send(root, "", "--forget"); assert.match(r.out, /Removed the saved key/); assert.equal(existsSync(saved), false);
 r = await send(root, "", "--forget"); assert.match(r.out, /There was no saved key/);
 r = await send(root, "", "--yes"); assert.equal(r.code, 2); assert.match(r.out, /needs LINTSURE_API_KEY/);
+assert.match(calls[0].client, /^cli\/\d+\.\d+\.\d+/, "the CLI names itself to the workspace");
 srv.close();
+
+// Update notice: a stand-in registry with a newer dist-tag. LINTSURE_UPDATE_FORCE stands in for a terminal (tests only).
+let tagHits = 0;
+const reg2 = createServer((req, res) => { tagHits++; res.writeHead(200, { "content-type": "application/json" }); res.end('{"latest":"99.0.0"}'); });
+await new Promise((r) => reg2.listen(0, "127.0.0.1", r));
+const ucfg = mkdtempSync(join(tmpdir(), "ls-upd-")), uenv = (extra = {}) => ({ ...process.env, CI: "", LINTSURE_CONFIG_DIR: ucfg, LINTSURE_UPDATE_URL: `http://127.0.0.1:${reg2.address().port}`, ...extra });
+const list = (extra) => new Promise((ok) => execFile(process.execPath, [CLI, "send", root, "--list"], { env: uenv(extra) }, (e, stdout, stderr) => ok(String(stderr))));
+assert.doesNotMatch(await list(), /is out/); assert.equal(tagHits, 0, "no check when stdout is not a terminal");
+assert.doesNotMatch(await list({ LINTSURE_UPDATE_FORCE: "1", LINTSURE_UPDATE_CHECK: "off" }), /is out/); assert.equal(tagHits, 0);
+assert.match(await list({ LINTSURE_UPDATE_FORCE: "1" }), /Lintsure 99\.0\.0 is out \(you run [\d.]+\)\. Update: npm i -g lintsure@latest/);
+assert.doesNotMatch(await list({ LINTSURE_UPDATE_FORCE: "1" }), /is out/); assert.equal(tagHits, 1, "once a day");
+reg2.close();
 console.log("send: ok");

@@ -11,6 +11,7 @@ import { createInterface } from "node:readline/promises";
 import { AGENTS, CONNECT_NOTE, MANUAL, callingAgent, detected, status, pick, plan, setup, undo, staleMcp } from "./agents.js";
 import { parseActivity, toOtlp } from "./otel.js";
 import { sendRun } from "./send.js";
+import { startUpdateCheck } from "./update.js";
 import { describePlan, forgetKey, historyPlan, keyFile, listPlan, sendHistory } from "./history.js";
 import { ALL_FRAMEWORKS, BASELINE_FILE, DISCLAIMER, QUESTIONS, RULES_VERSION, classify, classifyAnswer, explainFramework, explainRule, getKnowledge, planAnswer, rules, isHardening, isHygiene, isNonShipping, isOpen, nextSteps, readConfig, scan, toAssessmentHtml, toBaseline, toMarkdown, toSarif, type FrameworkId } from "@lintsure/core";
 
@@ -938,4 +939,5 @@ async function main(argv: string[]): Promise<number> {
   return fails ? 1 : 0;
 }
 
-main(process.argv.slice(2)).then((code) => process.exit(code), (e) => { console.error(e instanceof Error ? e.message : e); process.exit(2); });
+const update = startUpdateCheck(process.argv.slice(2)); // started early; the fetch itself is capped at 1.5s
+main(process.argv.slice(2)).then(async (code) => { const line = await update; if (line) console.error(`\n${line}`); process.exit(code); }, (e) => { console.error(e instanceof Error ? e.message : e); process.exit(2); });

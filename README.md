@@ -176,7 +176,7 @@ Some agents commit and push for you without running git hooks. A check that must
 
 ## Built to inform, not to decide
 
-- **Never uploads your code.** A scan makes no network calls, and a test fails the build if the engine gains any. Four commands go online, and only when you run them: `deps --yes`, `scan --send`, `send --yes` and `plugin --yes`.
+- **Never uploads your code.** A scan makes no network calls, and a test fails the build if the engine gains any. Four commands go online, and only when you run them: `deps --yes`, `scan --send`, `send --yes` and `plugin --yes`. Apart from those, once a day after a command in a terminal (not CI, not `--json`), the CLI asks npm for the latest version number and says when a newer one is out; `LINTSURE_UPDATE_CHECK=off` turns that off.
 - **Same input, same result.** The Checker is a fixed rule engine, not a language model.
 - **No fake green ticks.** Only the Checker can mark a control Met, and Met only means the rules found no problem in the files they read.
 - **Never decides for you.** Every report and every MCP result ends with the disclaimer and the next steps a person still needs to take. The MCP server tells coding agents not to call you compliant, certified or ready, not to make decisions, and to ask before changing anything. Tests check that Lintsure's own wording never claims a verdict.
@@ -226,7 +226,7 @@ Lintsure is a free, open-source tool that keeps AI coding agents to a project's 
 
 ### Does Lintsure send my code anywhere?
 
-No. A scan makes no network calls. Four commands go online, and only when you run them: `deps --yes` sends package names and versions, `scan --send` sends a summary with no code to your own workspace, `send --yes` sends the project's facts and its local log of catches, corrections, decisions and scans, with no code, to your own workspace (it keeps an accepted key in `~/.lintsure/credentials.json` so your agent stays connected; `send --forget` removes it), and `plugin --yes` downloads the plugin from GitHub.
+No. A scan makes no network calls. Four commands go online, and only when you run them: `deps --yes` sends package names and versions, `scan --send` sends a summary with no code to your own workspace, `send --yes` sends the project's facts and its local log of catches, corrections, decisions and scans, with no code, to your own workspace (it keeps an accepted key in `~/.lintsure/credentials.json` so your agent stays connected; `send --forget` removes it), and `plugin --yes` downloads the plugin from GitHub. Separately, once a day in a terminal the CLI asks the npm registry for the latest version number (nothing about your project is sent) and prints one line when a newer one is out; `LINTSURE_UPDATE_CHECK=off` turns it off.
 
 ### How accurate is Lintsure?
 

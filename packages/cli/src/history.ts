@@ -90,7 +90,7 @@ export async function sendHistory(p: ReturnType<typeof historyPlan>, say: (s: st
   // Only an answer that is JSON and says ok counts: a web page with status 200 is not the workspace agreeing.
   const post = async (path: string, body: unknown) => {
     try {
-      const r = await fetch(`${api}${path}`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "user-agent": `lintsure-cli/${RULES_VERSION}` }, body: JSON.stringify(body), redirect: "error", signal: AbortSignal.timeout(15_000) });
+      const r = await fetch(`${api}${path}`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "user-agent": `lintsure-cli/${RULES_VERSION}`, "x-lintsure-client": `cli/${RULES_VERSION}` }, body: JSON.stringify(body), redirect: "error", signal: AbortSignal.timeout(15_000) });
       const j = await r.json().catch(() => null) as { ok?: boolean; added?: number; max?: number; historyRows?: number; message?: string } | null;
       return { status: r.status, ok: r.ok && j?.ok === true, added: j?.added ?? 0, max: Number(j?.max ?? j?.historyRows) || 0, message: j?.message };
     } catch { return { status: 0, ok: false, added: 0, max: 0, message: undefined }; }
