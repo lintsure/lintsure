@@ -6,11 +6,12 @@ import { basename } from "node:path";
 import { isOpen, RULES_VERSION, type Report } from "@lintsure/core";
 
 /** The body POST /api/v1/runs takes. Pure, so the smoke test can check that no code is in it. */
-export function runPayload(report: Report, o: { project: string; source: "ci" | "agent"; commit?: string; branch?: string }) {
+export function runPayload(report: Report, o: { project: string; source: "ci" | "agent"; commit?: string; branch?: string; pr?: { number: number; url: string } }) {
   const open = report.findings.filter(isOpen);
   return {
     project: o.project, source: o.source, version: RULES_VERSION,
     ...(o.commit && /^[0-9a-f]{7,64}$/i.test(o.commit) ? { commit: o.commit } : {}), ...(o.branch ? { branch: o.branch } : {}),
+    ...(o.pr ? { pr: o.pr } : {}),
     checks: [...new Set([...report.met.map((m) => m.ruleId), ...report.findings.map((f) => f.ruleId)])],
     filesChecked: report.filesChecked, held: report.held ?? 0,
     findings: open.map((f) => ({ ruleId: f.ruleId, title: f.title, severity: f.severity, status: f.status, file: f.file, line: f.line, fix: f.fix, why: f.proposal?.why?.slice(0, 300), controls: f.controls })),
@@ -22,6 +23,13 @@ export function runPayload(report: Report, o: { project: string; source: "ci" | 
   };
 }
 
+/** The pull request a GitHub Actions run is checking, from refs/pull/<n>/merge. Nothing outside a pull request run. */
+export function prOf(env: NodeJS.ProcessEnv): { number: number; url: string } | undefined {
+  const n = Number(/^refs\/pull\/(\d+)\//.exec(env.GITHUB_REF ?? "")?.[1]);
+  if (!n || !env.GITHUB_REPOSITORY) return undefined;
+  return { number: n, url: `${(env.GITHUB_SERVER_URL || "https://github.com").replace(/\/$/, "")}/${env.GITHUB_REPOSITORY}/pull/${n}` };
+}
+
 const git = (cwd: string, args: string[]) => { try { return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; } };
 
 /** Sends the summary. Returns a line to print; never throws, so a network problem can't fail a CI job on its own. */
@@ -30,7 +38,7 @@ export async function sendRun(report: Report, path: string, project?: string): P
   if (!key) return { ok: false, say: "--send needs LINTSURE_API_KEY (a key from Settings, API keys in your Lintsure workspace). Nothing was sent." };
   const ci = !!(process.env.GITHUB_ACTIONS || process.env.CI);
   const branch = process.env.GITHUB_HEAD_REF || process.env.GITHUB_REF_NAME || git(path, ["rev-parse", "--abbrev-ref", "HEAD"]);
-  const body = runPayload(report, { project: project || basename(path), source: ci ? "ci" : "agent", commit: process.env.GITHUB_SHA || git(path, ["rev-parse", "HEAD"]), branch: branch === "HEAD" ? "" : branch });
+  const body = runPayload(report, { project: project || basename(path), source: ci ? "ci" : "agent", commit: process.env.GITHUB_SHA || git(path, ["rev-parse", "HEAD"]), branch: branch === "HEAD" ? "" : branch, pr: prOf(process.env) });
   try {
     const r = await fetch(`${api}/api/v1/runs`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "user-agent": `lintsure-cli/${RULES_VERSION}` }, body: JSON.stringify(body), redirect: "error", signal: AbortSignal.timeout(15000) });
     if (r.status === 401) return { ok: false, say: "Lintsure didn't accept that API key. Nothing was sent." };

@@ -324,6 +324,10 @@ assert.equal(plain.split("\n").slice(1, 16).filter((l) => /[█▀▄]/.test(l))
   const { scan, ALL_FRAMEWORKS } = await import(new URL("../packages/core/dist/src/index.js", import.meta.url));
   const p = runPayload(await scan(fileURLToPath(new URL("../fixtures/sample-app", import.meta.url)), ALL_FRAMEWORKS, {}), { project: "sample-app", source: "ci" });
   assert.ok(p.findings.length > 0 && p.checks.length > 0, "the payload lists findings and the checks that ran");
+  const { prOf } = await import(new URL("../packages/cli/dist/src/send.js", import.meta.url));
+  assert.deepEqual(prOf({ GITHUB_REF: "refs/pull/42/merge", GITHUB_REPOSITORY: "o/r" }), { number: 42, url: "https://github.com/o/r/pull/42" }, "a pull request run names its pull request");
+  assert.equal(prOf({ GITHUB_REF: "refs/heads/main", GITHUB_REPOSITORY: "o/r" }), undefined, "a push run names none");
+  assert.equal(runPayload(await scan(fileURLToPath(new URL("../fixtures/sample-app", import.meta.url)), ALL_FRAMEWORKS, {}), { project: "s", source: "ci", pr: { number: 7, url: "https://github.com/o/r/pull/7" } }).pr.number, 7);
   for (const f of p.findings) assert.deepEqual(Object.keys(f).filter((k) => !["ruleId", "title", "severity", "status", "file", "line", "fix", "why", "controls"].includes(k)), [], "only metadata, never code, in a sent finding");
 }
 rmSync(T, { recursive: true, force: true });
