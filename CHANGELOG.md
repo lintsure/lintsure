@@ -2,6 +2,14 @@
 
 All notable changes to Lintsure. Also on the website: [lintsure.com/changelog](https://lintsure.com/changelog).
 
+## 0.3.25 · 2026-12-12 · Lintsure tells you when it can't reach your workspace or a newer version is out
+
+### Added
+- `lintsure send --yes` keeps an accepted key in `~/.lintsure/credentials.json`, so the plugin stays connected in every session. `lintsure send --forget` removes it.
+- The CLI prints one line, at most once a day, when a newer Lintsure is on npm. It stays quiet in CI, with `--json`, when output is not a terminal, and with `LINTSURE_UPDATE_CHECK=off`.
+- `scan --send` and `lintsure send` tell the workspace which CLI version sent them, so it can say when an update is out.
+- `scripts/release-all.mjs` updates every version pin across the plugin, checks, action and dashboard in one go.
+
 ## 0.3.24 · 2026-12-11 · lintsure send keeps outside paths home, and lists every entry
 
 ### Added
