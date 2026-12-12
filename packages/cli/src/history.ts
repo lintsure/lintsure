@@ -6,8 +6,9 @@
 // time, the agent product, and a scan's counts and policy code). Never code.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { basename, isAbsolute, join, relative, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { RULES_VERSION } from "@lintsure/core";
 
 type Row = { at: string; type: string; [k: string]: unknown };
@@ -72,9 +73,19 @@ export function listPlan(p: ReturnType<typeof historyPlan>): string[] {
   return p.rows.map((r) => [r.at, r.type, r.kind ?? "", r.rule ?? "", r.file ? `${r.file}${r.line ? `:${r.line}` : ""}` : "", r.outcome ?? "", r.scope ?? "", r.count ?? "", r.type === "scan" ? `open ${r.open ?? 0}` : ""].filter((v) => v !== "").join("  "));
 }
 
+// Where a key that the workspace accepted is kept, so the agent hooks stay connected in every later session without
+// LINTSURE_API_KEY in their shell. In the user's home folder, never in a project. LINTSURE_CONFIG_DIR moves it (tests).
+export const keyFile = () => join(process.env.LINTSURE_CONFIG_DIR || join(homedir(), ".lintsure"), "credentials.json");
+/** The saved key and address, or nothing. Never throws. */
+export function savedKey(): { key?: string; url?: string } {
+  try { const j = JSON.parse(readFileSync(keyFile(), "utf8")); return typeof j?.key === "string" ? { key: j.key, url: typeof j.url === "string" ? j.url : undefined } : {}; } catch { return {}; }
+}
+/** Deletes the saved key. Returns whether there was one. */
+export function forgetKey(): boolean { const f = keyFile(), had = existsSync(f); rmSync(f, { force: true }); return had; }
+
 /** Sends the plan. `say` gets one line per step. Returns the exit code; never throws. */
 export async function sendHistory(p: ReturnType<typeof historyPlan>, say: (s: string) => void, wait = Number(process.env.LINTSURE_RETRY_MS) || 20_000): Promise<number> {
-  const key = process.env.LINTSURE_API_KEY, api = (process.env.LINTSURE_URL || "https://lintsure.com").replace(/\/$/, "");
+  const saved = savedKey(), key = process.env.LINTSURE_API_KEY || saved.key, api = (process.env.LINTSURE_URL || saved.url || "https://lintsure.com").replace(/\/$/, "");
   if (!key) { say("lintsure send needs LINTSURE_API_KEY (a key from Settings, API keys in your Lintsure workspace). Nothing was sent."); return 2; }
   // Only an answer that is JSON and says ok counts: a web page with status 200 is not the workspace agreeing.
   const post = async (path: string, body: unknown) => {
@@ -90,6 +101,14 @@ export async function sendHistory(p: ReturnType<typeof historyPlan>, say: (s: st
   if (reg.status === 0) { say("Couldn't reach Lintsure. Nothing was sent."); return 1; }
   if (reg.status === 404) { say("This Lintsure workspace does not take project history yet. Nothing was sent."); return 1; }
   say(reg.ok ? `Project ${p.facts.name} is registered.` : `The project facts were not accepted (${reg.message || `HTTP ${reg.status}`}). Sending the log anyway.`);
+  // The workspace took this key: keep it, so the agent stays connected from now on (only the owner can read the file).
+  if (reg.ok && (key !== saved.key || api !== saved.url)) {
+    try {
+      mkdirSync(dirname(keyFile()), { recursive: true });
+      writeFileSync(keyFile(), JSON.stringify({ key, url: api }) + "\n", { mode: 0o600 });
+      say(`Your agent now stays connected to this workspace in every session. The key is kept in ${keyFile()}. To remove it: lintsure send --forget`);
+    } catch { say(`Couldn't save the key in ${keyFile()}, so the agent is connected only while LINTSURE_API_KEY is set.`); }
+  }
   const size = reg.max || 40, deadline = Date.now() + 10 * 60_000;
   let added = 0, i = 0;
   while (i < p.rows.length) {

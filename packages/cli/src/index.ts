@@ -11,7 +11,7 @@ import { createInterface } from "node:readline/promises";
 import { AGENTS, CONNECT_NOTE, MANUAL, callingAgent, detected, status, pick, plan, setup, undo, staleMcp } from "./agents.js";
 import { parseActivity, toOtlp } from "./otel.js";
 import { sendRun } from "./send.js";
-import { describePlan, historyPlan, listPlan, sendHistory } from "./history.js";
+import { describePlan, forgetKey, historyPlan, keyFile, listPlan, sendHistory } from "./history.js";
 import { ALL_FRAMEWORKS, BASELINE_FILE, DISCLAIMER, QUESTIONS, RULES_VERSION, classify, classifyAnswer, explainFramework, explainRule, getKnowledge, planAnswer, rules, isHardening, isHygiene, isNonShipping, isOpen, nextSteps, readConfig, scan, toAssessmentHtml, toBaseline, toMarkdown, toSarif, type FrameworkId } from "@lintsure/core";
 
 import { choose, chooseMany, vis } from "./menu.js";
@@ -196,7 +196,9 @@ lintsure send [path]     Send this project's facts and its local log (catches, c
                          your Lintsure workspace, so the dashboard shows its history. Only when
                          you run it (shows what would go first; --list prints every entry; --yes sends;
                          needs LINTSURE_API_KEY; never code; the path of a file outside the
-                         project is left out unless you add --outside-paths)
+                         project is left out unless you add --outside-paths). A key the workspace accepts is
+                         kept in ~/.lintsure/credentials.json, so your agent stays connected in every
+                         session; lintsure send --forget removes it
 lintsure export --otlp-json [path]  Write .lintsure/activity.jsonl as an OpenTelemetry
                          traces file (lintsure.otlp.json) for your own observability tool
 
@@ -343,6 +345,7 @@ async function main(argv: string[]): Promise<number> {
   const [cmd, ...raw] = argv;
   // lintsure send: the one way the local log reaches a workspace. Shown first; --yes sends.
   if (cmd === "send") {
+    if (raw.includes("--forget")) { console.log(forgetKey() ? `Removed the saved key (${keyFile()}). Your agent is no longer connected unless LINTSURE_API_KEY is set.` : "There was no saved key."); return 0; }
     const root = resolve(raw.find((a) => !a.startsWith("--")) ?? "."), plan = historyPlan(root, raw.includes("--outside-paths"));
     if (raw.includes("--list")) { const l = listPlan(plan); console.log(l.length ? `${l.join("\n")}\n\n${l.length} entr${l.length === 1 ? "y" : "ies"} would be sent. Nothing has been sent.` : "The local log has nothing to send yet."); return 0; }
     if (!raw.includes("--yes")) {

@@ -18,7 +18,9 @@ const srv = createServer((req, res) => { let raw = ""; req.on("data", (c) => (ra
   res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(req.url === "/api/v1/history" ? { ok: true, added: JSON.parse(raw).rows.length, max: 40 } : { ok: true, historyRows: 40 }));
 }); });
 await new Promise((r) => srv.listen(0, "127.0.0.1", r));
-const url = `http://127.0.0.1:${srv.address().port}`, env = (key) => ({ ...process.env, LINTSURE_API_KEY: key, LINTSURE_URL: url, LINTSURE_RETRY_MS: "30" });
+// The saved key goes to a scratch folder, never the real home folder.
+const cfg = mkdtempSync(join(tmpdir(), "ls-cfg-")), saved = join(cfg, "credentials.json");
+const url = `http://127.0.0.1:${srv.address().port}`, env = (key) => ({ ...process.env, LINTSURE_API_KEY: key, LINTSURE_URL: url, LINTSURE_RETRY_MS: "30", LINTSURE_CONFIG_DIR: cfg });
 const send = async (root, key, ...a) => { try { return { code: 0, out: (await run(process.execPath, [CLI, "send", root, ...a], { env: env(key) })).stdout }; } catch (e) { return { code: e.code, out: String(e.stdout) }; } };
 
 const root = join(mkdtempSync(join(tmpdir(), "ls-send-")), "shop"), rows = [];
@@ -46,6 +48,10 @@ r = await send(root, "", "--yes"); assert.equal(r.code, 2); assert.equal(calls.l
 // --yes with a key: one registration, then the log in file order, 40 at a time, through one "slow down".
 slow = 1; r = await send(root, "lsk_test_key", "--yes");
 assert.equal(r.code, 0, r.out); assert.match(r.out, /Sent 102 log entries \(102 new/);
+// The accepted key is kept, so the agent stays connected in later sessions.
+assert.match(r.out, /stays connected to this workspace in every session/);
+assert.deepEqual(JSON.parse(readFileSync(saved, "utf8")), { key: "lsk_test_key", url });
+assert.equal(existsSync(join(root, ".lintsure", "credentials.json")), false, "never inside the project");
 const reg = calls.filter((c) => c.path === "/api/v1/project"), hist = calls.filter((c) => c.path === "/api/v1/history");
 assert.equal(reg.length, 1); assert.equal(reg[0].auth, "Bearer lsk_test_key");
 assert.deepEqual(Object.keys(reg[0].body).sort(), ["branch", "engine", "languages", "name", "repo"]);
@@ -84,5 +90,11 @@ const kept = calls.find((c) => c.path === "/api/v1/history").body.rows[3];
 assert.match(kept.file, /elsewhere\/secret-name\.cjs$/); assert.deepEqual([kept.line, kept.id], [9, first[3].id]);
 page = true; calls.length = 0; r = await send(root, "lsk_test_key", "--yes");
 assert.equal(r.code, 1); assert.match(r.out, /Stopped after 0 of 102/);
+// With no key in the shell, the saved one is used; --forget removes it and send needs a key again.
+page = false; calls.length = 0; r = await send(root, "", "--yes");
+assert.equal(r.code, 0, r.out); assert.equal(calls[0].auth, "Bearer lsk_test_key"); assert.ok(!/stays connected/.test(r.out), "saved once, not every time");
+r = await send(root, "", "--forget"); assert.match(r.out, /Removed the saved key/); assert.equal(existsSync(saved), false);
+r = await send(root, "", "--forget"); assert.match(r.out, /There was no saved key/);
+r = await send(root, "", "--yes"); assert.equal(r.code, 2); assert.match(r.out, /needs LINTSURE_API_KEY/);
 srv.close();
 console.log("send: ok");
