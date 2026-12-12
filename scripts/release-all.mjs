@@ -32,7 +32,8 @@ const repos = [...new Set(PINS.map((p) => p[0]))].filter((r) => {
   if (existsSync(join(root, r))) return true;
   console.warn(`Warning: ../${r} is missing, skipped.`); return false;
 });
-const dirty = repos.filter((r) => execFileSync("git", ["-C", join(root, r), "status", "--porcelain"], { encoding: "utf8" }).trim());
+// Untracked files (notes, scratch) are never edited by this script, so they do not block it.
+const dirty = repos.filter((r) => execFileSync("git", ["-C", join(root, r), "status", "--porcelain", "--untracked-files=no"], { encoding: "utf8" }).trim());
 if (dirty.length) {
   console.error(`Uncommitted changes in: ${dirty.map((r) => `../${r}`).join(", ")}. Commit or stash them first.`);
   if (yes) process.exit(1);
