@@ -5,7 +5,7 @@
 <h1 align="center">Lintsure</h1>
 
 <p align="center"><strong>Keep your AI coding agents on track and in context.</strong><br>
-Lintsure is an open-source guardrail and static analysis tool for AI coding agents. It holds Claude Code, Grok Build, Codex and Gemini CLI to your project's rules and checks the code they write. It finds secrets in source, databases left open and unsafe agent settings, and maps each finding to OWASP, CWE, GDPR and the EU AI Act. It runs on your machine and never sends your code anywhere.</p>
+Lintsure is an open-source guardrail and static analysis tool for AI coding agents. It holds Claude Code, Grok Build, Codex and Gemini CLI to your project's rules and checks the code they write. It finds secrets in source, databases left open and unsafe agent settings, and links each finding to the matching OWASP, CWE, GDPR and EU AI Act controls. It runs on your machine and never sends your code anywhere.</p>
 
 <p align="center">
   <a href="https://lintsure.com/docs/quickstart">Quickstart</a> ·
@@ -92,7 +92,7 @@ Pin a release with a tag such as `ghcr.io/lintsure/lintsure:0.3.25`. To build th
 Lintsure sits between your AI coding agent and your codebase. It does three things:
 
 1. **Checks the code your agent writes.** 137 rules look for problems that AI-written code often has: secrets committed to source, databases without row level security, personal data written to logs, AI output used without a human check, agent configs that run remote code, and more. JavaScript, TypeScript and Python get the full rule set. Rust gets a smaller one and is in beta. Every other file gets the secret and config checks.
-2. **Maps each finding to the standards you connect.** Nine frameworks are built in: OWASP Top 10, the OWASP Top 10 for Agentic Applications, the OWASP API Security Top 10, OWASP LLM Top 10, the OWASP Agentic Skills Top 10, CWE Top 25, GDPR, the EU AI Act and the EU Cyber Resilience Act. You pick which ones apply in `lintsure.config.yaml`.
+2. **Links each finding to the standards you connect.** Nine frameworks are built in: OWASP Top 10, the OWASP Top 10 for Agentic Applications, the OWASP API Security Top 10, OWASP LLM Top 10, the OWASP Agentic Skills Top 10, CWE Top 25, GDPR, the EU AI Act and the EU Cyber Resilience Act. You pick which ones apply in `lintsure.config.yaml`.
 3. **Keeps your agent on your rules.** The MCP server lets the agent ask which checks apply before it writes code (`plan_checks`) and scan its own work before it says it's done. The [Claude Code plugin](https://github.com/lintsure/plugin) adds Drift Guard, which holds the agent to the rules you write in `.lintsure/rules.yml`.
 
 Every finding shows:
@@ -194,7 +194,7 @@ We'd rather say this up front than have you find out later:
 
 ## More ways to run it
 
-> **Status: Beta.** All rules are in Beta: their mappings are our own reading of the public texts, not independently reviewed. 
+> **Status: Beta.** All rules are in Beta: their control links are our own reading of the public texts, not independently reviewed. 
 
 Add it to the coding agents this project uses (Claude Code, Grok Build, Codex and Gemini CLI, plus VS Code in beta). It shows the change first and backs up any file it edits:
 
@@ -222,7 +222,7 @@ Run it on every pull request with **[lintsure/action](https://github.com/lintsur
 
 ### What is Lintsure?
 
-Lintsure is a free, open-source tool that keeps AI coding agents to a project's rules and checks the code they write. It has 137 rules, mapped to nine frameworks: five OWASP lists, the CWE Top 25, GDPR, the EU AI Act and the EU Cyber Resilience Act. It runs as a CLI, an MCP server, a plugin for coding agents, a GitHub Action and a Docker image.
+Lintsure is a free, open-source tool that keeps AI coding agents to a project's rules and checks the code they write. It has 137 rules, linked to controls in nine frameworks: five OWASP lists, the CWE Top 25, GDPR, the EU AI Act and the EU Cyber Resilience Act. It runs as a CLI, an MCP server, a plugin for coding agents, a GitHub Action and a Docker image.
 
 ### Does Lintsure send my code anywhere?
 
