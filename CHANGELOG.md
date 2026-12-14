@@ -2,6 +2,13 @@
 
 All notable changes to Lintsure. Also on the website: [lintsure.com/changelog](https://lintsure.com/changelog).
 
+## 0.3.26 · 2026-12-15 · Personal data logged through an object is caught
+
+### Fixed
+- `pii.logged` flags a log call that passes an object holding personal data, such as `const ctx = { email }` and then `console.error("failed", ctx)`. Flags like `hasPassword`, lengths and masked values are left alone.
+
+0.3.25 was not published to npm. Its changes ship in 0.3.26.
+
 ## 0.3.25 · 2026-12-12 · Lintsure tells you when it can't reach your workspace or a newer version is out
 
 ### Added
