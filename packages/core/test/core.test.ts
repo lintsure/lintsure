@@ -192,6 +192,19 @@ test("logs: words inside strings are not personal data, interpolated fields are"
   assert.equal(r.test!("console.log(user.email)"), true);
 });
 
+test("logs: personal data put in an object first, then logged, is caught", () => {
+  const r = rules.find((x) => x.id === "pii.logged")!;
+  const code = [
+    'const logCtx = { email, hasPassword: typeof password === "string", passwordLength: password?.length };',
+    'console.error("signup rejected", logCtx);',
+    'console.error("signup failed", { ...logCtx, code: err.code });',
+    'console.error("other", ctx);',
+  ];
+  assert.deepEqual(r.fileTest!(code), [2, 3]);
+  assert.deepEqual(r.fileTest!(['const c = { hasPassword: true, passwordLength: 3 };', 'console.log(c);']), []);
+  assert.deepEqual(r.fileTest!(['const c = { email: maskEmail(email) };', 'console.log(c);']), []);
+});
+
 test("TLS rule ignores verify=False on non-HTTP calls", () => {
   const r = rules.find((x) => x.id === "transport.tls-verify-off")!;
   assert.equal(r.test!('find_email("Jane", "Doe", verify=False)'), false);

@@ -109,6 +109,22 @@ export const rules: Rule[] = [
     // A value passed through a masking or hashing helper first (maskEmail(), pseudonym(), hash()) is not the raw value:
     // every false alarm on 56 new repos in the 0.3.9 review was masked this way (12 of 12).
     test: (l) => { const a = logArgs(l); return a !== null && !l.includes("::add-mask::") && PII.test(codeOnly(a)) && !MASKED.test(a); },
+    // The same data one step removed: const ctx = { email, ... } and later console.error("failed", ctx). Agents write
+    // it this way to "log the request shape" (seen in a Claude Code demo run, 0.3.25). One-line object literals only.
+    fileTest: (lines) => {
+      const holders = new Set<string>();
+      for (const l of lines) {
+        const m = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(\{.*\})\s*;?\s*$/.exec(l);
+        if (m && PII.test(codeOnly(m[2]).replace(/\b(has|is)[A-Z]\w*|\w+(Length|Count)\b/g, "")) && !MASKED.test(m[2])) holders.add(m[1]);
+      }
+      if (!holders.size) return [];
+      const out: number[] = [];
+      lines.forEach((l, i) => {
+        const a = logArgs(l); if (a === null || PII.test(codeOnly(a))) return; // a direct hit is the line test's
+        for (const h of holders) if (new RegExp(`(^|[^\\w$.])(\\.\\.\\.)?${h.replace(/\$/g, "\\$")}(?![\\w$])`).test(codeOnly(a))) { out.push(i + 1); break; }
+      });
+      return out;
+    },
     // A command-line tool prints to the terminal of the person running it, not to a log store: "Logged in as <email>"
     // after a login is the point of the command (5 of the 12 false alarms still shown in 0.3.14; no real one was in a CLI).
     unlessPath: /(^|\/)cli\/|(^|\/)(packages|apps)\/[^/]*cli[^/]*\//i,
