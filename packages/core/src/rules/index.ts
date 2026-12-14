@@ -121,7 +121,7 @@ export const rules: Rule[] = [
       const out: number[] = [];
       lines.forEach((l, i) => {
         const a = logArgs(l); if (a === null || PII.test(codeOnly(a))) return; // a direct hit is the line test's
-        for (const h of holders) if (new RegExp(`(^|[^\\w$.])(\\.\\.\\.)?${h.replace(/\$/g, "\\$")}(?![\\w$])`).test(codeOnly(a))) { out.push(i + 1); break; }
+        for (const h of holders) if (new RegExp(`(^|[^\\w$.])(\\.\\.\\.)?${h.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}(?![\\w$])`).test(codeOnly(a))) { out.push(i + 1); break; }
       });
       return out;
     },
