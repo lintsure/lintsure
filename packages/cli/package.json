@@ -1,6 +1,6 @@
 {
   "name": "lintsure",
-  "version": "0.3.25",
+  "version": "0.3.26",
   "description": "Keep your AI coding agents on track and in context: holds Claude Code, Grok Build, Codex and Gemini CLI to your project rules, and checks the code they write for secrets, open databases and unsafe patterns, linked to OWASP, CWE, GDPR and EU AI Act controls. Runs locally. Not an audit or legal advice.",
   "license": "Apache-2.0",
   "type": "module",
@@ -14,7 +14,7 @@
     "LICENSE"
   ],
   "dependencies": {
-    "@lintsure/core": "0.3.25"
+    "@lintsure/core": "0.3.26"
   },
   "author": "Lintsure <hello@lintsure.com>",
   "homepage": "https://lintsure.com/docs",
